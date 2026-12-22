@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { admin } from '../domain/constants.ts'
+import { go } from './workspace'
 import type { Member, Setting } from '../domain/model.ts'
 import { useWorkspace } from './workspace'
 import { AddButton, Badge, Button, Choice, Confirm, Field, Group, Modal, PageTitle, Panel, SearchBox } from './ui'
@@ -91,12 +91,13 @@ export function Terms({ entity }: { entity: 'skills' | 'groups' }) {
   )
 }
 export function Members() {
-  const { w, commit } = useWorkspace()
+  const { w, commit, viewer } = useWorkspace()
+  const trial = viewer.mode === 'trial'
   const [editor, setEditor] = useState<Member>()
   const [q, setQ] = useState('')
   const [group, setGroup] = useState('')
   const members = w.members.filter((m) => m.name.includes(q.trim()) && (!group || m.group === group))
-  const fixed = editor?.name === admin && editor.id === 'user0'
+  const fixed = editor?.id === 'user0' || editor?.id === viewer.id
   async function save() {
     if (!editor) return
     const id = await commit({ type: 'member.save', ...editor }, '成员资料已保存')
@@ -106,11 +107,20 @@ export function Members() {
     <>
       <PageTitle
         title="成员与权限"
-        sub="维护项目负责人和用户组。角色仅作工作分工记录，本机版未启用账号授权。"
+        sub={
+          trial
+            ? '维护企业分工与权限。新增成员后，请到账号管理生成一次性邀请。'
+            : '维护项目负责人和用户组。角色仅作工作分工记录，本机版未启用账号授权。'
+        }
         actions={
-          <AddButton onClick={() => setEditor({ id: '', name: '', role: '项目负责人', group: w.groups[0] || '' })}>
-            新增成员
-          </AddButton>
+          <>
+            {trial && <Button onClick={() => go('/accounts')}>账号管理</Button>}
+            <AddButton
+              onClick={() => setEditor({ id: '', name: '', role: '项目负责人', group: w.groups[0] || '' })}
+            >
+              新增成员
+            </AddButton>
+          </>
         }
       />
       <Panel title="成员列表" className="list-panel">
@@ -142,6 +152,7 @@ export function Members() {
       {editor && (
         <Modal
           title={editor.id ? '编辑成员' : '新增成员'}
+          record={w.members.find((m) => m.id === editor.id)}
           width={500}
           close={() => setEditor(undefined)}
           save={save}
@@ -160,7 +171,7 @@ export function Members() {
               value={editor.role}
               disabled={fixed}
               onChange={(role) => setEditor({ ...editor, role })}
-              items={['企业管理员', '项目负责人', '财务专员', '普通成员']}
+              items={['企业管理员', '项目负责人', '财务专员', ...(trial ? [] : ['普通成员'])]}
             />
           </Field>
           <Field label="所属用户组">
@@ -179,7 +190,7 @@ export function Members() {
 const settings = {
   agent: ['智能体管理', '智能体', '交付助手可查询工作区数据。新增条目仅保存用途说明，不会调用外部智能体。'],
   model: ['模型配置', '模型', '当前对话使用本地规则。其他模型仅登记名称与用途，未接入模型服务。'],
-  api: ['API接入', '接口', '本机接口提供当前工作区数据。其他接口只保存配置说明，不发起网络请求。'],
+  api: ['API接入', '接口', '工作区接口按登录权限提供数据。其他接口只保存配置说明，不发起网络请求。'],
 }
 export function Settings({ kind }: { kind: Setting['type'] }) {
   const { w, commit } = useWorkspace()
@@ -242,6 +253,7 @@ export function Settings({ kind }: { kind: Setting['type'] }) {
       {editor && (
         <Modal
           title={(editor.id ? '编辑' : '登记') + label}
+          record={w.settings.find((s) => s.id === editor.id)}
           close={() => setEditor(undefined)}
           save={() => void save(editor)}
           width={500}

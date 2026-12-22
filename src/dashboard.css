@@ -27,7 +27,8 @@
   font-size: 35px;
   line-height: 1.32;
   letter-spacing: -0.025em;
-  font-weight: 600;
+  font-weight: 500;
+  -webkit-text-stroke: 0.25px;
 }
 .headline h1 span {
   font-weight: 400;
@@ -94,6 +95,10 @@
   color: #656a72;
   white-space: nowrap;
 }
+.metric:first-child .watermark {
+  right: -12px;
+  bottom: 0;
+}
 .watermark {
   position: absolute;
   right: -18px;
@@ -131,7 +136,7 @@
 }
 .priority {
   display: grid;
-  grid-template-columns: minmax(0, 2.75fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.92fr) auto;
+  grid-template-columns: minmax(0, 2.82fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.92fr) auto;
   align-items: center;
   min-height: 92px;
   gap: 12px;
@@ -150,7 +155,7 @@
 }
 .priority small,
 .notice-row small {
-  color: #858990;
+  color: #68717d;
 }
 .focus-name > div {
   display: flex;
@@ -205,7 +210,7 @@
   gap: 6px;
 }
 .notice-row time {
-  color: #858990;
+  color: #68717d;
   margin-left: auto;
   flex: none;
   font-size: 12px;
@@ -221,7 +226,13 @@
   background: linear-gradient(135deg, #7bd894, #51be6d);
 }
 .notice-row.read {
-  opacity: 0.72;
+  background: #f8fafc;
+}
+.notice-row.read .notice-ico {
+  background: #67758a;
+}
+.notice-row.read strong {
+  color: #647085;
 }
 .funds {
   display: flex;
@@ -265,6 +276,7 @@
   color: #dce1f1;
 }
 .money-card > div:first-child {
+  letter-spacing: 0.016em;
   margin-bottom: 10px;
   font-size: 32px;
   line-height: 1.2;
@@ -274,8 +286,19 @@
   font-size: 22px;
   min-width: auto;
 }
+.trend {
+  --gap: 12px;
+}
+.trend-bg .workspace-inner {
+  padding-bottom: 24px;
+}
 .trend .dash-panels {
-  grid-template-columns: 1.65fr 1fr;
+  grid-template-columns: minmax(0, 1.585fr) minmax(0, 1fr);
+}
+.trend .headline h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
 }
 .trend .panel {
   background: #fff;
@@ -286,34 +309,179 @@
 .trend .funds {
   grid-column: 2;
   grid-row: 1/3;
+  border-radius: 16px;
 }
 .trend .money-card {
   flex: none;
+  min-height: 162px;
+  padding: 26px 20px 22px 24px;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 20px;
   background:
-    radial-gradient(ellipse 70% 130% at 0 0, #0e73fe, transparent), linear-gradient(105deg, #0448b0, #040e1e 80%);
+    radial-gradient(ellipse 92% 170% at 0 -5%, #166cff, transparent 84%),
+    linear-gradient(35deg, #0a1935, #0e3165 38%, #081223 78%);
+}
+.trend .balance-card:hover {
+  filter: none;
+}
+.balance-card small {
+  font-family: Manrope, 'Microsoft YaHei UI', sans-serif;
+  color: #b2c4df;
+}
+.balance-total,
+.balance-split {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.balance-card b {
+  font-weight: 500;
+  font-size: 15px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  letter-spacing: 0.06em;
+}
+.balance-card .balance-total {
+  margin: 0;
+  font-size: inherit;
+}
+.balance-total b {
+  font-size: clamp(22px, 2.1vw, 32px);
+  line-height: 1.25;
+  letter-spacing: 0.022em;
+}
+.money-card .balance-total b span {
+  font-size: 0.56em;
+}
+.balance-card .balance-total .btn {
+  background: #1068ef;
+  border-color: #82bfff52;
+  padding-inline: 21px;
+}
+.balance-card .balance-total .btn:hover {
+  background: #065bda;
+}
+.balance-split {
+  justify-content: flex-start;
+  gap: 12px 24px;
+}
+.balance-split div {
+  display: grid;
+  gap: 3px;
+  min-width: min(104px, 100%);
+}
+.trend .dash-list {
+  gap: 0;
+}
+.trend .btn.sm {
+  min-width: 0;
+  min-height: 32px;
+  padding-inline: 15px;
+  font-size: 12px;
+}
+.trend .balance-card .btn.sm {
+  padding-inline: 21px;
+}
+.priority-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #e7f0ff;
+  color: #1676ff;
+  font-weight: 600;
 }
 .trend .priority {
-  grid-template-columns: 1fr auto;
-  border-bottom: 1px solid var(--line);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 16px;
+  border-bottom: 1px solid #e9edf3;
   border-radius: 0;
-  padding-inline: 0;
+  min-height: 73px;
+  padding: 10px 14px 10px 0;
 }
 .trend .priority .cell {
   display: none;
 }
-.trend .headline h1 {
-  font-weight: 500;
+.trend .focus-name {
+  gap: 4px;
+}
+.step-name {
+  flex: none;
+  font-size: 12px;
+  color: #178243;
+  margin-left: 6px;
+}
+.step-name.approval {
+  color: #b45308;
+}
+.trend .notice-row {
+  padding-inline: 4px;
+  border-bottom: 1px solid #e9edf3;
+  border-radius: 0;
+}
+.trend .updates .section-head,
+.trend .updates .dash-list {
+  max-width: 424px;
+}
+.trend .notice-row strong {
+  font-size: 12px;
+}
+.trend .notice-ico {
+  background: #196fff;
+}
+.trend-grid {
+  gap: 12px;
+}
+.chart-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  width: 100%;
+}
+.chart-key:not(.range-key) span:before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 4px;
+  background: #1676ff;
+  vertical-align: 2px;
+}
+.chart-key:not(.range-key) span:nth-child(2):before {
+  background: #70d2fc;
+}
+.chart-key:not(.range-key) span:nth-child(3):before {
+  background: #ff9954;
+}
+.range-key {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
 }
 .trend-grid button {
   background: #fff;
-  display: flex;
+  min-height: 140px;
+  border-radius: 16px;
   flex-direction: column;
   justify-content: space-between;
-  gap: 6px;
-  padding: 18px 20px;
+  gap: 4px;
+  padding: 18px 20px 14px;
+}
+.trend-grid button small {
+  font-size: 11px;
+  color: #67707c;
 }
 .trend-grid b {
-  font-size: 24px;
+  font:
+    500 28px/1.15 Barlow,
+    Manrope,
+    sans-serif;
 }
 .trend-graph {
   height: 32px;
@@ -322,12 +490,13 @@
 .chart-strip {
   display: flex;
   align-items: flex-end;
-  height: 32px;
-  gap: 4px;
+  height: 26px;
+  gap: 2px;
   width: 100%;
+  padding-right: 10px;
 }
 .chart-strip i {
-  background: #2384fa;
+  background: #1676ff;
   border-radius: 8px;
   height: 6px;
 }
@@ -335,10 +504,56 @@
   background: #70d2fc;
 }
 .chart-strip i:nth-child(3) {
-  background: #60cb90;
+  background: #ff9954;
 }
-.chart-strip i:last-child {
-  background: #ffac6d;
+@media (max-width: 365px) {
+  .trend-grid .chart-key:not(.range-key) {
+    column-gap: 4px;
+  }
+  .trend-grid .chart-key:not(.range-key) span:before {
+    margin-right: 2px;
+    width: 4px;
+    height: 4px;
+  }
+  .trend-grid .chart-key {
+    font-size: 9px;
+  }
+}
+@media (min-width: 901px) {
+  .trend .welcome {
+    min-height: 94px;
+    padding-bottom: 28px;
+  }
+  .trend .headline h1 {
+    line-height: 1.15;
+    -webkit-text-stroke: 0;
+  }
+  .trend-grid button {
+    gap: 2px;
+  }
+  .trend-grid button small {
+    line-height: 15px;
+  }
+  .trend .section-head {
+    margin-bottom: 12px;
+  }
+  .trend .focus .section-head {
+    margin-bottom: 4px;
+  }
+}
+@media (min-width: 1351px) and (min-height: 836px) {
+  .trend .panel {
+    padding: 16px 19px 20px;
+  }
+  .trend .focus {
+    min-height: 260px;
+  }
+  .trend .updates {
+    min-height: 230px;
+  }
+  .trend .notice-row {
+    min-height: 76px;
+  }
 }
 @media (max-width: 1350px) {
   .welcome {
@@ -424,6 +639,20 @@
   }
 }
 @media (max-width: 1030px) {
+  .trend .money-card {
+    padding: 18px;
+  }
+  .trend .priority {
+    gap: 8px;
+    padding-right: 0;
+  }
+  .chart-key {
+    column-gap: 6px;
+  }
+  .range-key {
+    grid-template-columns: 0.8fr 1fr auto;
+    column-gap: 1px;
+  }
   .metric-copy small {
     white-space: normal;
     line-height: 1.45;
@@ -539,7 +768,7 @@
   }
   .home-metrics,
   .trend-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .metric {
     padding-left: 18px;
@@ -580,9 +809,18 @@
   }
 }
 @media (max-width: 540px) {
+  .trend .priority {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .priority-icon {
+    display: none;
+  }
+  .trend .priority .btn {
+    grid-row: 1;
+  }
   .welcome {
     display: grid;
-    grid-template-columns: 36px 1fr auto;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
     column-gap: 7px;
     row-gap: 4px;
     min-height: auto;
@@ -704,7 +942,7 @@
 }
 @media (max-width: 365px) {
   .welcome {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
   .mascot {
     display: none;

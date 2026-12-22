@@ -98,10 +98,29 @@
   letter-spacing: -0.025em;
 }
 .milestone {
-  padding: 16px 0;
+  position: relative;
+  padding: 13px 0;
   display: flex;
   align-items: center;
   gap: 14px;
+}
+.milestone:has(+ .milestone)::after,
+.milestone + .milestone::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  width: 1px;
+  height: calc(50% - 7px);
+  background: #dee4ed;
+}
+.milestone:has(+ .milestone)::after {
+  bottom: 0;
+}
+.milestone + .milestone::before {
+  top: 0;
+}
+.project-detail .info {
+  gap: 9px;
 }
 .milestone > i {
   width: 13px;
@@ -135,7 +154,7 @@
   padding-inline: 13px;
 }
 .milestone .completed {
-  color: #34aa66;
+  color: #187d48;
   border: 0;
 }
 .milestone .completed:hover {

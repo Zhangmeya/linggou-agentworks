@@ -12,8 +12,12 @@ import {
   PanelTop,
   Building2,
   UsersRound,
+  ShieldCheck,
+  KeyRound,
+  LogOut,
 } from 'lucide-react'
-import { admin, company } from '../domain/constants.ts'
+import { signOut } from './client'
+import { PasswordForm } from './Accounts'
 import { stamp } from '../domain/helpers.ts'
 import { go, useRoute, useWorkspace } from './workspace'
 import { Empty } from './ui'
@@ -72,10 +76,13 @@ const titles: Record<string, string> = {
   '/archive': '归档记录',
   '/notifications': '待办与通知',
   '/join': '加入零工库',
+  '/accounts': '账号管理',
+  '/profile': '我的资料',
+  '/work': '我的任务',
 }
 export function Brand() {
   return (
-    <a className="brand" href="#/" aria-label="灵构智能工作台">
+    <a className="brand" href="#/" title="打开工作台">
       <img width="42" height="42" src="/brand.svg" alt="" />
       <span>
         <strong>AgentWorks</strong>
@@ -85,18 +92,62 @@ export function Brand() {
   )
 }
 export function Shell({ children }: { children: ReactNode }) {
-  const { w, commit } = useWorkspace()
+  const { w, commit, viewer, toast } = useWorkspace()
+  const { name: admin, company, role } = viewer
+  const staff = role === '企业管理员' || role === '项目负责人'
+  const trial = viewer.mode === 'trial'
+  const [password, setPassword] = useState(false)
+  const nav =
+    role === '零工'
+      ? [
+          {
+            name: '零工协作',
+            items: [
+              ['/work', '我的任务'],
+              ['/profile', '我的资料'],
+            ],
+          },
+        ]
+      : role === '财务专员'
+        ? groups.filter((g) => g.name === '财务结算')
+        : role === '项目负责人'
+          ? groups.filter((g) => !['Agent管理', '财务结算', '企业设置'].includes(g.name))
+          : groups.map((g) =>
+              trial && g.name === '企业设置' ? { ...g, items: [...g.items, ['/accounts', '账号管理']] } : g,
+            )
+  async function logout() {
+    try {
+      await signOut()
+    } catch (e) {
+      toast((e as Error).message, true)
+    }
+  }
   const route = useRoute()
   const [mobile, setMobile] = useState(false)
   const [menu, setMenu] = useState<'bell' | 'company' | 'user' | ''>('')
   const mainRef = useRef<HTMLElement>(null)
+  const mobileTrigger = useRef<HTMLButtonElement>(null)
+  const mobileClose = useRef<HTMLButtonElement>(null)
+  const previousTrigger = useRef<HTMLElement | null>(null)
   const activeRef = useRef<HTMLAnchorElement>(null)
   const path = '/' + route.section
-  const active = path === '/publish' ? '/tasks' : path
-  const rootLabel = labels[path] || titles[path] || '工作台'
+  const active =
+    role === '零工'
+      ? path === '/profile'
+        ? path
+        : '/work'
+      : role === '财务专员'
+        ? path === '/invoices'
+          ? path
+          : '/finance'
+        : path === '/publish'
+          ? '/tasks'
+          : path
+  const rootLabel = !staff ? labels[active] || titles[active] : labels[path] || titles[path] || '工作台'
   const subLabel = route.id
     ? (
         {
+          work: '任务详情',
           tasks: '任务详情',
           projects: '项目详情',
           templates: route.id === 'new' ? '新增检查点模板' : route.part ? '编辑模板' : '检查点模板详情',
@@ -104,8 +155,8 @@ export function Shell({ children }: { children: ReactNode }) {
         } as Record<string, string>
       )[route.section]
     : ''
-  const isDash = route.section === ''
-  const isAI = route.section === 'chat'
+  const isDash = staff && route.section === ''
+  const isAI = staff && route.section === 'chat'
   const isGlass = isDash || isAI
   const trend = isDash && w.dashboard === 'trend'
   const unread = w.notices.filter((n) => !n.read).length
@@ -117,16 +168,58 @@ export function Shell({ children }: { children: ReactNode }) {
     setMobile(false)
     document.title = (subLabel || rootLabel) + ' · 灵构智能灵工平台 AgentWorks'
     activeRef.current?.scrollIntoView({ block: 'nearest' })
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMenu('')
-        setMobile(false)
+  }, [route.href, route.path, rootLabel, subLabel])
+  useEffect(() => {
+    if (!mobile) return
+    const wide = window.matchMedia?.('(min-width:981px)')
+    const reset = () => {
+      if (wide?.matches) setMobile(false)
+    }
+    wide?.addEventListener('change', reset)
+    mobileClose.current?.focus({ preventScroll: true })
+    activeRef.current?.scrollIntoView({ block: 'nearest' })
+    return () => {
+      wide?.removeEventListener('change', reset)
+      mobileTrigger.current?.focus({ preventScroll: true })
+    }
+  }, [mobile])
+  useEffect(() => {
+    if (menu) {
+      const first = document.querySelector<HTMLElement>('.popover :is(button:not(:disabled),a[href])')
+      first?.focus({ preventScroll: true })
+    } else if (previousTrigger.current) {
+      previousTrigger.current.focus({ preventScroll: true })
+      previousTrigger.current = null
+    }
+    if (!menu && !mobile) return
+    const key = (event: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (menu) setMenu('')
+        else setMobile(false)
+      }
+      if (event.key !== 'Tab') return
+      const area = document.querySelector(menu ? '.popover' : '.sidebar')
+      const items = Array.from(area?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href]') || []).filter(
+        (el) => el.getClientRects().length,
+      )
+      if (!items.length) return
+      const first = items[0],
+        last = items[items.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
       }
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
-  }, [route.href, route.path, rootLabel, subLabel])
+  }, [mobile, menu])
   function toggle(panel: typeof menu) {
+    previousTrigger.current = document.activeElement as HTMLElement
     setMenu(menu === panel ? '' : panel)
   }
   return (
@@ -139,16 +232,18 @@ export function Shell({ children }: { children: ReactNode }) {
         (mobile ? ' expanded' : '')
       }
     >
-      {mobile && <button className="side-shade" aria-label="收起菜单" onClick={() => setMobile(false)} />}
-      <aside className="sidebar">
+      {mobile && (
+        <button className="side-shade" tabIndex={-1} aria-label="收起菜单" onClick={() => setMobile(false)} />
+      )}
+      <aside className="sidebar" id="navigation" inert={!!menu} aria-label="工作区导航">
         <div className="brand-row">
           <Brand />
-          <button className="mobile-btn" onClick={() => setMobile(false)} aria-label="关闭导航">
+          <button ref={mobileClose} className="mobile-btn" onClick={() => setMobile(false)} aria-label="关闭导航">
             <X />
           </button>
         </div>
         <nav aria-label="主导航">
-          {groups.map((g) => (
+          {nav.map((g) => (
             <div className="nav-group" key={g.name}>
               {g.name && <div className="nav-label">{g.name}</div>}
               {g.items.map(([href, label]) => (
@@ -176,14 +271,23 @@ export function Shell({ children }: { children: ReactNode }) {
           <span className="initial">{admin[0]}</span>
           <span>
             <strong>{admin}</strong>
-            <small>企业管理员</small>
+            <small>{role}</small>
           </span>
         </button>
       </aside>
-      {menu && <button className="popover-shade" aria-label="收起面板" onClick={() => setMenu('')} />}
-      <main ref={mainRef} className="main-scroll" id="workspace">
+      {menu && (
+        <button tabIndex={-1} className="popover-shade" aria-label="收起面板" onClick={() => setMenu('')} />
+      )}
+      <main inert={mobile || !!menu} ref={mainRef} className="main-scroll" id="workspace">
         <div className="topbar">
-          <button aria-label="打开导航" className="mobile-btn" onClick={() => setMobile(true)}>
+          <button
+            ref={mobileTrigger}
+            aria-controls="navigation"
+            aria-expanded={mobile}
+            aria-label="打开导航"
+            className="mobile-btn"
+            onClick={() => setMobile(true)}
+          >
             <Menu size={22} />
           </button>
           <div className="crumb">
@@ -210,16 +314,18 @@ export function Shell({ children }: { children: ReactNode }) {
             )}
           </div>
           <div className="head-tools">
-            <button
-              className="alarm"
-              title="待办与通知"
-              aria-label="待办与通知"
-              aria-expanded={menu === 'bell'}
-              onClick={() => toggle('bell')}
-            >
-              <Bell size={17} />
-              {unread > 0 && <i />}
-            </button>
+            {staff && (
+              <button
+                className="alarm"
+                title="待办与通知"
+                aria-label="待办与通知"
+                aria-expanded={menu === 'bell'}
+                onClick={() => toggle('bell')}
+              >
+                <Bell size={17} />
+                {unread > 0 && <i />}
+              </button>
+            )}
             <button
               className="company"
               aria-label={company}
@@ -235,7 +341,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="workspace-inner">{children}</div>
       </main>
       {menu === 'bell' && (
-        <section className="popover bell-menu">
+        <section role="dialog" aria-modal="true" aria-label="待办与通知" className="popover bell-menu">
           <header className="section-head">
             <h2>待办与通知{unread ? ' (' + unread + ')' : ''}</h2>
             <button
@@ -278,39 +384,77 @@ export function Shell({ children }: { children: ReactNode }) {
         </section>
       )}
       {(menu === 'user' || menu === 'company') && (
-        <section className={'popover user-menu ' + (menu === 'user' ? 'user' : 'org')}>
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-label="企业菜单"
+          className={'popover user-menu ' + (menu === 'user' ? 'user' : 'org')}
+        >
           <strong>{company}</strong>
-          <small>{admin} · 企业管理员 · 本机演示</small>
+          <small>
+            {admin} · {role} · {trial ? '企业内测' : '本机演示'}
+          </small>
           <hr />
-          <div className="menu-label">工作台视图</div>
-          {(['classic', 'trend'] as const).map((v, i) => (
-            <button
-              className="menu-action"
-              key={v}
-              onClick={async () => {
-                if ((await commit({ type: 'dashboard', value: v })) !== null) {
+          {staff && (
+            <>
+              <div className="menu-label">工作台视图</div>
+              {(['classic', 'trend'] as const).map((v, i) => (
+                <button
+                  className="menu-action"
+                  key={v}
+                  onClick={async () => {
+                    if ((await commit({ type: 'dashboard', value: v })) !== null) {
+                      setMenu('')
+                      setMobile(false)
+                      go('/')
+                    }
+                  }}
+                >
+                  {i ? <Layers3 size={16} /> : <PanelTop size={16} />}
+                  {i ? '交付趋势' : '协作概览'}
+                  {w.dashboard === v && <Check className="end" size={16} />}
+                </button>
+              ))}
+              <hr />
+              <a href="#/archive" className="menu-action" onClick={() => setMenu('')}>
+                <Archive size={16} />
+                归档记录
+              </a>
+              {role === '企业管理员' && (
+                <a href="#/members" className="menu-action" onClick={() => setMenu('')}>
+                  <UsersRound size={16} />
+                  成员与权限
+                </a>
+              )}
+              {trial && role === '企业管理员' && (
+                <a href="#/accounts" className="menu-action" onClick={() => setMenu('')}>
+                  <ShieldCheck size={16} />
+                  账号管理
+                </a>
+              )}
+            </>
+          )}
+          {trial && (
+            <>
+              <button
+                className="menu-action"
+                onClick={() => {
                   setMenu('')
-                  setMobile(false)
-                  go('/')
-                }
-              }}
-            >
-              {i ? <Layers3 size={16} /> : <PanelTop size={16} />}
-              {i ? '交付趋势' : '协作概览'}
-              {w.dashboard === v && <Check className="end" size={16} />}
-            </button>
-          ))}
-          <hr />
-          <a href="#/archive" className="menu-action" onClick={() => setMenu('')}>
-            <Archive size={16} />
-            归档记录
-          </a>
-          <a href="#/members" className="menu-action" onClick={() => setMenu('')}>
-            <UsersRound size={16} />
-            成员与权限
-          </a>
+                  setPassword(true)
+                }}
+              >
+                <KeyRound size={16} />
+                修改密码
+              </button>
+              <button className="menu-action" onClick={() => void logout()}>
+                <LogOut size={16} />
+                退出登录
+              </button>
+            </>
+          )}
         </section>
       )}
+      {password && <PasswordForm close={() => setPassword(false)} />}
     </div>
   )
 }

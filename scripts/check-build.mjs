@@ -16,7 +16,9 @@ const base = 'http://127.0.0.1:' + port
 const root = resolve('test-results')
 mkdirSync(root, { recursive: true })
 const data = mkdtempSync(join(root, 'built-'))
-const runtime = resolve('runtime/start.mjs')
+const runtime = resolve(
+  process.env.AW_CANDIDATE ? 'test-results/candidate/runtime/start.mjs' : 'runtime/start.mjs',
+)
 const script = readFileSync(runtime, 'utf8')
 assert.doesNotMatch(script, /^import .+ from ["'](?!node:)/m)
 const service = spawn(process.execPath, [runtime], {

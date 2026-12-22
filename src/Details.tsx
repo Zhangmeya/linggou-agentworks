@@ -4,7 +4,8 @@ import { Check, ChevronRight, MapPin, Plus } from 'lucide-react'
 import type { Task, Worker, Command, Attachment, LogEntry, Role } from '../domain/model.ts'
 import { money, settlement, stamp, taskProgress, when } from '../domain/helpers.ts'
 import { analyzeTask } from '../domain/assistant.ts'
-import { go, useWorkspace } from './workspace'
+import { assistantEnabled } from '../domain/helpers.ts'
+import { go, useWorkspace, useRoute, listReturn } from './workspace'
 import { Invite } from './Invitation'
 import {
   AttachmentList,
@@ -101,13 +102,18 @@ export function Profile({ worker, close, choose }: { worker: Worker; close: () =
     </Modal>
   )
 }
-function Timeline({ items }: { items: LogEntry[] }) {
+export function Timeline({ items }: { items: LogEntry[] }) {
   return (
     <div className="timeline">
       {items.length ? (
         items.map((it, i) => (
           <article key={it.at + i}>
-            <time>{stamp(it.at)}</time>
+            <time>
+              {stamp(it.at)}
+              {it.actor && !it.text.startsWith(it.actor + ' · ') && (
+                <small className="log-person">{it.actor}</small>
+              )}
+            </time>
             <div>
               {it.text}
               {it.files && <AttachmentList value={it.files} />}
@@ -120,7 +126,7 @@ function Timeline({ items }: { items: LogEntry[] }) {
     </div>
   )
 }
-function Stage({ task: t }: { task: Task }) {
+export function Stage({ task: t }: { task: Task }) {
   const stage = ['招募中', '进行中', '验收中', '待付款', '已完成'].indexOf(t.state) + 1
   const value = taskProgress(t)
   return (
@@ -156,7 +162,7 @@ const actionText: Record<Act, string> = {
   return: '退回修改',
   pay: '确认付款',
 }
-function TaskModal({ t, op, close }: { t: Task; op: Act; close: () => void }) {
+export function TaskModal({ t, op, close }: { t: Task; op: Act; close: () => void }) {
   const { w, commit, toast } = useWorkspace()
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
@@ -179,6 +185,13 @@ function TaskModal({ t, op, close }: { t: Task; op: Act; close: () => void }) {
   return (
     <Modal
       title={actionText[op]}
+      record={{
+        id: t.id,
+        state: t.state,
+        archived: t.archived,
+        done: t.done,
+        point: op === 'point' ? point : undefined,
+      }}
       width={520}
       close={close}
       save={save}
@@ -208,7 +221,7 @@ function TaskModal({ t, op, close }: { t: Task; op: Act; close: () => void }) {
               ['结算金额', money(settlement(t), 2)],
             ]}
           />
-          <p className="explain">仅在本机账目中模拟结算，不会发起真实转账。确认后任务将标记为已完成。</p>
+          <p className="explain">仅在工作区账目中模拟结算，不会发起真实转账。确认后任务将标记为已完成。</p>
         </>
       ) : (
         <>
@@ -260,7 +273,10 @@ function RoleDetails({ task, role, close }: { task: Task; role: Role; close: () 
   )
 }
 export function TaskDetail({ task: t }: { task: Task }) {
-  const { w, commit } = useWorkspace()
+  const { w, commit, viewer } = useWorkspace()
+  const canPay = viewer.role === '企业管理员'
+  const { params } = useRoute()
+  const returnPath = listReturn(params.get('from'), '/tasks')
   const [modal, setModal] = useState<Act | 'analysis' | 'role' | 'picker' | 'invite' | ''>('')
   const [person, setPerson] = useState<Worker>()
   const [assign, setAssign] = useState<Worker>()
@@ -276,7 +292,7 @@ export function TaskDetail({ task: t }: { task: Task }) {
   const review = t.state === '验收中'
   const dispute = w.disputes.some((d) => d.taskId === t.id && !d.result)
   const editable = (active || hiring) && !t.archived
-  const delivery = t.logs.find((l) => l.text.startsWith('已提交成果验收'))
+  const delivery = t.logs.find((l) => l.kind === 'submit' || (!l.kind && l.text.startsWith('已提交成果验收')))
   const close = () => setModal('')
   const choose = (p: Worker) => {
     close()
@@ -303,11 +319,24 @@ export function TaskDetail({ task: t }: { task: Task }) {
   return (
     <>
       <PageTitle
-        title={t.name}
-        back="/tasks"
+        title={
+          t.name.length > 20 ? (
+            <span className="long-heading" title={t.name}>
+              {t.name}
+            </span>
+          ) : (
+            t.name
+          )
+        }
+        back={returnPath}
         sub={'任务编号　#' + t.code}
         actions={
-          <Button tone="primary" onClick={() => setModal('analysis')}>
+          <Button
+            tone="primary"
+            disabled={!assistantEnabled(w)}
+            title={assistantEnabled(w) ? '基于工作区规则分析' : '本地助手已停用'}
+            onClick={() => setModal('analysis')}
+          >
             AI 分析任务
           </Button>
         }
@@ -403,7 +432,7 @@ export function TaskDetail({ task: t }: { task: Task }) {
             title={t.state === '已完成' ? '任务完成' : '任务验收'}
             extra={<Badge color={pending ? 'orange' : 'green'}>{t.state}</Badge>}
           >
-            <div className="execution">
+            <div className="execution review-result">
               <div className="result-copy">
                 <strong>{t.name}费用</strong>
                 <small>
@@ -416,9 +445,9 @@ export function TaskDetail({ task: t }: { task: Task }) {
               </div>
               <div className="result-copy">
                 <span>收款人　{people.map((p) => p.name).join('、')}</span>
-                <small>结算方式　本机模拟</small>
+                <small>结算方式　模拟付款</small>
               </div>
-              <strong className="result-amount">{money(settlement(t), 2)}</strong>
+              <strong className="result-amount">{money(settlement(t))}</strong>
               {!t.archived && review && (
                 <div className="actions">
                   <Button size="sm" onClick={() => setModal('return')}>
@@ -429,12 +458,13 @@ export function TaskDetail({ task: t }: { task: Task }) {
                   </Button>
                 </div>
               )}
-              {!t.archived && pending && (
+              {!t.archived && pending && !canPay && <Badge color="orange">待财务结算</Badge>}
+              {!t.archived && pending && canPay && (
                 <Button size="sm" disabled={dispute} tone="primary" onClick={() => setModal('pay')}>
                   确认付款
                 </Button>
               )}
-              {t.state === '已完成' && (
+              {canPay && t.state === '已完成' && (
                 <Button size="sm" onClick={() => go('/finance')}>
                   查看流水
                 </Button>
@@ -446,7 +476,12 @@ export function TaskDetail({ task: t }: { task: Task }) {
           title="任务基本信息"
           extra={
             editable && (
-              <Button size="sm" onClick={() => go('/publish/' + t.id)}>
+              <Button
+                size="sm"
+                onClick={() =>
+                  go('/publish/' + t.id + (params.has('from') ? '?from=' + encodeURIComponent(returnPath) : ''))
+                }
+              >
                 编辑
               </Button>
             )

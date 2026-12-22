@@ -69,6 +69,24 @@
 .invite-line b {
   font-size: 18px;
 }
+.invite-line > strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  user-select: all;
+  font-variant-numeric: tabular-nums;
+}
+.invite-line > span {
+  flex: none;
+}
+@media (max-width: 570px) {
+  .invite-line:has(> strong) {
+    flex-wrap: wrap;
+  }
+  .invite-line > strong {
+    flex-basis: 100%;
+    font-size: 14px;
+  }
+}
 .invite-text {
   padding: 24px;
   border: 1px solid var(--line);

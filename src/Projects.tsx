@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { ClipboardCheck, ClipboardMinus, Plus, ShieldCheck, UserRoundPlus } from 'lucide-react'
 import areaData from 'china-area-data/data.json'
-import { admin, priorities, projectStates } from '../domain/constants.ts'
+import { priorities, projectStates } from '../domain/constants.ts'
 import type { Milestone, MilestoneInput, Project, ProjectInput } from '../domain/model.ts'
 import { activeTasks, money, projectAmounts, projectProgress, projectRisks, when } from '../domain/helpers.ts'
 import { analyzeProject } from '../domain/assistant.ts'
-import { go, useWorkspace, useRoute } from './workspace'
+import { assistantEnabled } from '../domain/helpers.ts'
+import { go, useWorkspace, useRoute, useListRoute, listReturn } from './workspace'
 import {
   AddButton,
   Avatar,
@@ -38,11 +39,11 @@ function getCities(province: string) {
   return province.endsWith('市') || !cities.length ? [province, ...cities] : cities
 }
 function ProjectForm({ project, close }: { project?: Project; close: () => void }) {
-  const { w, commit, toast } = useWorkspace()
+  const { w, commit, toast, viewer } = useWorkspace()
   const [form, setForm] = useState<ProjectInput>(
     project || {
       name: '',
-      owner: admin,
+      owner: w.members.find((m) => m.id === viewer.id)?.name || w.members[0]?.name || '',
       province: '',
       city: '',
       group: w.groups[0] || '',
@@ -69,7 +70,7 @@ function ProjectForm({ project, close }: { project?: Project; close: () => void 
     }
   }
   return (
-    <Modal title={project ? '编辑项目' : '新建项目'} close={close} save={save}>
+    <Modal title={project ? '编辑项目' : '新建项目'} close={close} save={save} record={project}>
       <Field label="项目名称" required>
         <input
           value={form.name}
@@ -167,7 +168,13 @@ function MilestoneForm({ project, item, close }: { project: Project; item?: Mile
     if (id) close()
   }
   return (
-    <Modal title={item ? '编辑里程碑' : '添加里程碑'} close={close} save={save} width={510}>
+    <Modal
+      title={item ? '编辑里程碑' : '添加里程碑'}
+      close={close}
+      save={save}
+      width={510}
+      record={project.milestones.find((m) => m.id === item?.id)}
+    >
       <Field label="里程碑标题" required>
         <input
           required
@@ -196,6 +203,8 @@ function ProjectDetail({ project: p }: { project: Project }) {
   const [edit, setEdit] = useState(false)
   const [analyze, setAnalyze] = useState(false)
   const [milestone, setMilestone] = useState<Milestone | 'new'>()
+  const { params } = useRoute()
+  const [costs, setCosts] = useState(false)
   const risks = projectRisks(p, w)
   const amounts = projectAmounts(w, p.id)
   const count = activeTasks(w).filter((t) => t.projectId === p.id).length
@@ -205,16 +214,23 @@ function ProjectDetail({ project: p }: { project: Project }) {
       <PageTitle
         title={
           <>
-            <span>{p.name}</span> <Status value={p.status} />{' '}
-            <Badge color={risks ? 'orange' : ''}>{risks ? '有风险' : '正常'}</Badge>
+            <span className={p.name.length > 20 ? 'long-heading' : undefined} title={p.name}>
+              {p.name}
+            </span>{' '}
+            <Status value={p.status} /> <Badge color={risks ? 'orange' : ''}>{risks ? '有风险' : '正常'}</Badge>
           </>
         }
         sub={'项目编号　#' + p.code}
-        back="/projects"
+        back={listReturn(params.get('from'), '/projects')}
         actions={
           <>
             {!p.archived && <Button onClick={() => setEdit(true)}>编辑项目</Button>}
-            <Button tone="primary" onClick={() => setAnalyze(true)}>
+            <Button
+              tone="primary"
+              disabled={!assistantEnabled(w)}
+              title={assistantEnabled(w) ? '基于工作区规则分析' : '本地助手已停用'}
+              onClick={() => setAnalyze(true)}
+            >
               AI 分析项目
             </Button>
           </>
@@ -230,7 +246,14 @@ function ProjectDetail({ project: p }: { project: Project }) {
       )}
       <div className="detail-grid project-detail">
         <div className="project-summary">
-          <Panel title="项目概览">
+          <Panel
+            title="项目概览"
+            extra={
+              <button className="more" aria-expanded={costs} onClick={() => setCosts(!costs)}>
+                {costs ? '收起明细' : '费用明细'}
+              </button>
+            }
+          >
             <div className="project-figures">
               {['预计总成本', '关联任务', '项目风险'].map((s, i) => (
                 <div key={s}>
@@ -244,11 +267,13 @@ function ProjectDetail({ project: p }: { project: Project }) {
                 </div>
               ))}
             </div>
-            <div className="project-amounts">
-              <small>预算上限合计　{money(amounts.budget, 2)}</small>
-              <small>已结算　{money(amounts.paid, 2)}</small>
-              {amounts.includesArchive && <small>含已归档任务的履约费用</small>}
-            </div>
+            {costs && (
+              <div className="project-amounts">
+                <small>预算上限合计　{money(amounts.budget, 2)}</small>
+                <small>已结算　{money(amounts.paid, 2)}</small>
+                {amounts.includesArchive && <small>含已归档任务的履约费用</small>}
+              </div>
+            )}
           </Panel>
           <Panel
             title="项目基本信息"
@@ -346,7 +371,7 @@ function ProjectDetail({ project: p }: { project: Project }) {
       {analyze && (
         <Modal title="AI 分析项目" close={() => setAnalyze(false)}>
           <p className="explain">{analyzeProject(w, p)}</p>
-          <small>按本机项目、任务和里程碑记录统计。</small>
+          <small>按项目、任务和里程碑记录统计。</small>
         </Modal>
       )}
     </>
@@ -356,13 +381,27 @@ export function Projects() {
   const { w } = useWorkspace()
   const { params, id } = useRoute()
   const [edit, setEdit] = useState(params.has('new'))
-  const [q, setQ] = useState(''),
-    [tab, setTab] = useState('全部项目'),
-    [owner, setOwner] = useState('')
-  const [board, setBoard] = useState(false)
+  const { update, routeFor } = useListRoute()
+  const q = params.get('q') || ''
+  const tab = params.get('tab') || '全部项目'
+  const owner = params.get('owner') || ''
+  const board = params.get('view') === 'board'
+  const setTab = (value: string) => update({ tab: value === '全部项目' ? '' : value })
   const [archive, setArchive] = useState<Project>()
   const project = w.projects.find((p) => p.id === id)
   if (project) return <ProjectDetail project={project} />
+  if (id)
+    return (
+      <Empty
+        action={
+          <a href="#/projects" className="link">
+            返回项目管理
+          </a>
+        }
+      >
+        找不到此项目
+      </Empty>
+    )
   const all = w.projects.filter((p) => !p.archived)
   const tasks = activeTasks(w)
   const items = all.filter(
@@ -415,14 +454,14 @@ export function Projects() {
         <div className="tools">
           <Tabs tabs={['全部项目', ...projectStates]} value={tab} onChange={setTab} />
           <div className="filters">
-            <SearchBox value={q} onChange={setQ} placeholder="搜索项目名称/编号" />
+            <SearchBox value={q} onChange={(q) => update({ q })} placeholder="搜索项目名称/编号" />
             <Choice
               placeholder="全部负责人"
               value={owner}
-              onChange={setOwner}
+              onChange={(owner) => update({ owner })}
               items={w.members.map((m) => m.name)}
             />
-            <SwitchView board={board} onChange={setBoard} />
+            <SwitchView board={board} onChange={(show) => update({ view: show ? 'board' : '' })} />
           </div>
         </div>
         {board ? (
@@ -436,7 +475,11 @@ export function Projects() {
                 {items
                   .filter((p) => p.status === status)
                   .map((p) => (
-                    <a key={p.id} className="kanban-card project-kanban" href={'#/projects/' + p.id}>
+                    <a
+                      key={p.id}
+                      className="kanban-card project-kanban"
+                      href={'#' + routeFor('/projects/' + p.id)}
+                    >
                       <Group value={p.group} />
                       <strong>{p.name}</strong>
                       <small>
@@ -457,7 +500,7 @@ export function Projects() {
             kind="project-table"
             rows={items.map((p) => {
               const risk = projectRisks(p, w)
-              const target = '/projects/' + p.id
+              const target = routeFor('/projects/' + p.id)
               return {
                 id: p.id,
                 target,

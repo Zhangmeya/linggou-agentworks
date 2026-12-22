@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>逐页对照 · 灵构智能灵工平台</title>
+  <style>
+  *{box-sizing:border-box}
+  :root{font-family:Inter,'PingFang SC','Microsoft YaHei UI',sans-serif;background:#f3f5f9;color:#162339;font-size:14px;--accent:#165fe8;--muted:#657187;--line:#e0e6ef}
+  body{margin:0;display:grid;grid-template-columns:240px minmax(0,1fr);height:100dvh}
+  h1,h2,p,figure{margin:0}
+  a{color:var(--accent);text-decoration:none}
+  button,select,input{font:inherit;color:inherit;border:1px solid var(--line);background:white;cursor:pointer}
+  button,select{border-radius:9px;padding:9px 14px;white-space:nowrap}
+  button:hover,select:hover{background:#f1f6fc}
+  button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #72a6ff}
+  button:disabled{cursor:default;opacity:.4}
+  button[aria-pressed=true],button[aria-pressed=true]:hover{background:#192639;color:white;border-color:#192639}
+  aside{background:white;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .brand{padding:26px 18px 19px;display:flex;gap:11px;align-items:center;border-bottom:1px solid var(--line)}
+  .brand img{width:42px;height:42px}
+  .brand b{font-size:18px;letter-spacing:-.04em}
+  .brand span{display:block;color:var(--muted);font-size:11px;margin-top:4px}
+  #nav{overflow:auto;padding:0 12px 30px;scrollbar-width:thin}
+  #nav h2{font-size:12px;color:#657187;font-weight:500;margin:22px 10px 8px}
+  #nav a{display:flex;gap:10px;line-height:1.5;padding:10px;border-radius:8px;color:#445065;font-size:13px;align-items:center}
+  #nav a:hover{background:#f5f7fb}
+  #nav a span{font:500 11px ui-monospace,Consolas,monospace;color:#8391a7;min-width:22px}
+  #nav a[aria-current=page]{background:#ecf4ff;color:var(--accent);font-weight:600}
+  main{overflow:auto;min-width:0}
+  .top{padding:22px 32px;display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid var(--line);background:white}
+  .top a{font-weight:500}
+  .top div{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  #meta,.muted{color:var(--muted);font-size:12px}
+  article{padding:28px 32px;max-width:2100px;margin:auto}
+  header,.toolbar,.views,.range{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  header{justify-content:space-between;margin-bottom:12px}
+  h1{font-size:25px;letter-spacing:-.02em;font-weight:650}
+  #entry{font-size:13px;color:#5e6f89;line-height:1.6}
+  .toolbar{position:sticky;z-index:2;top:0;padding:14px 0 16px;background:#f3f5f9f7}
+  .views{margin-right:auto}
+  .toolbar button,.toolbar select{font-size:13px}
+  .range{width:100%;padding-top:6px;color:var(--muted);font-size:12px}
+  .range input{flex:1;accent-color:var(--accent)}
+  .media{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);align-items:start}
+  .pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+  figure{border:1px solid var(--line);border-radius:16px;padding:9px 9px 10px;background:#fff;min-width:0;box-shadow:0 5px 14px #1e3e6105}
+  figcaption{padding:7px 6px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+  .shot{position:relative;overflow:hidden;display:block;border-radius:9px;border:1px solid #edf0f7;width:100%;margin:auto;background:#f2f4f6;cursor:zoom-in}
+  .shot img{display:block;width:100%;height:auto}
+  .shot img+img{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+  .blend .shot{cursor:ew-resize;touch-action:pan-y;user-select:none}
+  .blend .shot img{pointer-events:none}
+  .blend .shot:before{position:absolute;content:"‹ ›";left:var(--split);top:50%;z-index:1;transform:translate(-50%,-50%);font:bold 17px Arial;color:#174ec5;box-shadow:0 1px 8px #334e7433;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;border:1px solid #c4d9ff;background:white}
+  .blend .shot:after{position:absolute;content:"";top:0;bottom:0;left:var(--split);width:2px;background:var(--accent);box-shadow:0 0 5px #fff}
+  .note{margin-top:16px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px;line-height:1.75;color:#43536c}
+  .note b{display:block;margin-bottom:4px;color:#1c2c48}
+  .note small{display:block;margin-top:8px;color:var(--muted)}
+  #choose{display:none}
+  [hidden]{display:none!important}
+  @media(max-width:1160px){body{grid-template-columns:205px minmax(0,1fr)}.top,article{padding:18px}.pair{grid-template-columns:1fr}.brand b{font-size:16px}.brand{padding:20px 11px}.brand img{width:34px}}
+  @media(max-width:820px){body{display:block;height:auto}aside{display:none}main{overflow:visible}#choose{display:block;width:100%;margin-bottom:14px}h1{font-size:20px;width:100%}.top,article{padding:14px}.top{flex-wrap:wrap}.top a{font-size:12px}.toolbar{position:static;padding-top:12px}.toolbar button,.toolbar select{padding:9px;font-size:12px}#meta{font-size:11px}.views{gap:6px}}
+  </style>
+</head>
+<body>
+<aside><div class="brand"><img src="screens/brand.svg" alt=""><div><b>AgentWorks</b><span>灵构智能 · 内测验收</span></div></div><nav id="nav" aria-label="页面索引"></nav></aside>
+<main id="main">
+  <div class="top"><div><strong>逐页对照</strong><span id="meta"></span></div><div><a href="https://pixso.cn/app/design/HnaNEEE_tz23moTGyDksZw?file_type=10&amp;icon_type=1&amp;page-id=0%3A1" target="_blank" rel="noopener">Pixso 设计文件 ↗</a><a href="http://127.0.0.1:5186/" target="_blank" rel="noopener">本机演示 ↗</a></div></div>
+  <article>
+    <select id="choose" aria-label="切换页面"></select>
+    <header><h1 id="title"></h1><div><button id="prev">上一页</button> <button id="next">下一页</button></div></header>
+    <div id="entry"></div>
+    <div class="toolbar">
+      <div class="views" id="views"><button data-mode="pair">并排</button><button data-mode="blend">滑动对照</button><button data-mode="reference">原稿</button><button data-mode="web">平台</button></div>
+      <select id="size" aria-label="实测窗口尺寸"></select>
+      <label class="range" id="range" hidden>左侧原稿<input id="split" type="range" min="0" max="100" value="50" aria-label="原稿占比">右侧平台</label>
+    </div>
+    <div id="media" class="media"></div>
+    <div class="note"><b>核对内容</b><p id="notes"></p><small id="remarks"></small></div>
+  </article>
+</main>
+<script>
+const report=/*REVIEW_DATA*/
+const $=id=>document.getElementById(id)
+const screens=report.screens
+let index=0,mode='pair',target=0
+const btns=[...document.querySelectorAll('[data-mode]')]
+$('meta').textContent=report.version+'　·　22 张设计稿　·　'+report.count+' 张浏览器实测图'
+let group=''
+for(const screen of screens){
+ if(screen.group!==group){
+   const h=document.createElement('h2')
+   group=screen.group
+   h.textContent=group
+   $('nav').append(h)
+ }
+ const a=document.createElement('a')
+ a.href='#'+screen.id
+ const n=document.createElement('span')
+ n.textContent=screen.id
+ a.append(n,screen.title)
+ $('nav').append(a)
+ $('choose').add(new Option(screen.id+'   '+screen.title,screen.id))
+}
+const dimensions=frame=>frame.width+' × '+frame.height
+function show(){
+ const s=screens[index]
+ const view=s.views[target]
+ const style=s.reference?mode:'web'
+ const media=$('media')
+ const render=(main,tag,frame,other)=>{
+   const figure=document.createElement('figure')
+   const caption=document.createElement('figcaption')
+   const desc=document.createElement('span')
+   desc.className='muted'
+   desc.textContent=dimensions(frame)
+   caption.append(tag,desc)
+   const a=document.createElement('a')
+   if(other)a.draggable=false
+   a.href=main
+   a.target='_blank'
+   a.rel='noopener'
+   a.title=other?'拖动对照，单击打开平台原图':'打开原尺寸截图'
+   a.className='shot'
+   a.style.maxWidth=frame.width+'px'
+   for(const url of [main,other].filter(Boolean)){
+     const img=new Image()
+     img.alt=s.title+' · '+(url===s.reference?'Pixso 原稿':'平台截图')
+     img.width=frame.width
+     img.height=frame.height
+     img.src=url
+     a.append(img)
+   }
+   figure.append(caption,a)
+   media.append(figure)
+ }
+ $('views').hidden=!s.reference
+ $('range').hidden=style!=='blend'
+ $('size').hidden=style==='reference'||s.views.length<2
+ $('size').value=String(target)
+ for(const b of btns)b.setAttribute('aria-pressed',String(b.dataset.mode===style))
+ media.className='media '+style
+ media.replaceChildren()
+ if(style==='blend')render(view.src,'左右滑动分界线',view,s.reference)
+ else{
+   if(style!=='web')render(s.reference,'Pixso 原稿',s.views[0])
+   if(style!=='reference')render(view.src,'平台实测',view)
+ }
+ $('notes').textContent=s.notes
+ $('remarks').textContent=(style==='blend'?'拖动画面或上方滑块对照，单击可打开平台原图。':'点击截图可查看原尺寸。')+(s.reference?'业务数据随操作变化。图标和头像为矢量重绘，中文字体取自系统。':'')+(view.table?' 当前宽度可在表格内横向滑动查看余下列。':'')+' Chromium '+report.browser+'。'
+}
+function navigate(){
+ const prevGroup=screens[index].group
+ index=Math.max(0,screens.findIndex(s=>s.id===location.hash.slice(1)))
+ const s=screens[index]
+ if(prevGroup!==s.group){mode='pair';target=0}
+ if(!s.views[target])target=0
+ $('title').textContent=s.id+'　'+s.title
+ $('entry').textContent=s.group+'　/　'+s.entry
+ $('prev').disabled=index===0
+ $('next').disabled=index===screens.length-1
+ $('choose').value=s.id
+ for(const a of $('nav').querySelectorAll('a')){
+   if(a.hash==='#'+s.id){
+     a.setAttribute('aria-current','page')
+     a.scrollIntoView({block:'nearest'})
+   }else a.removeAttribute('aria-current')
+ }
+ $('size').replaceChildren()
+ s.views.forEach((frame,i)=>$('size').add(new Option((s.reference&&i===0?'原稿尺寸  ':'')+dimensions(frame),String(i))))
+ show()
+ $('main').scrollTop=0
+ window.scrollTo(0,0)
+}
+function step(n){if(screens[index+n])location.hash=screens[index+n].id}
+$('prev').onclick=()=>step(-1)
+$('next').onclick=()=>step(1)
+$('choose').onchange=e=>location.hash=e.target.value
+$('size').onchange=e=>{target=Number(e.target.value);if(target!==0&&mode==='blend')mode='web';show()}
+for(const b of btns)b.onclick=()=>{mode=b.dataset.mode;if(mode==='blend')target=0;show()}
+const slide=()=>$('media').style.setProperty('--split',$('split').value+'%')
+$('split').oninput=slide
+let drag
+const media=$('media')
+media.addEventListener('pointerdown',e=>{
+ const shot=e.target.closest('.blend .shot')
+ if(!shot||e.button!==0||!e.isPrimary)return
+ drag={shot,id:e.pointerId,start:e.clientX,moved:false}
+ shot.setPointerCapture(e.pointerId)
+})
+media.addEventListener('pointermove',e=>{
+ if(!drag||drag.id!==e.pointerId)return
+ if(!drag.moved&&Math.abs(e.clientX-drag.start)<3)return
+ drag.moved=true
+ const {left,width}=drag.shot.getBoundingClientRect()
+ $('split').value=String(Math.round(100*(e.clientX-left)/width))
+ slide()
+})
+media.addEventListener('pointercancel',()=>{drag=undefined})
+media.addEventListener('click',e=>{
+ if(drag?.moved&&drag.shot===e.target.closest('.blend .shot')&&e.detail>0)e.preventDefault()
+ drag=undefined
+})
+window.addEventListener('hashchange',navigate)
+window.addEventListener('keydown',e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||['SELECT','INPUT'].includes(e.target.tagName))return
+ if(e.key==='ArrowRight')step(1)
+ if(e.key==='ArrowLeft')step(-1)
+})
+slide()
+navigate()
+</script>
+</body>
+</html>

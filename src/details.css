@@ -6,6 +6,35 @@
 .detail-grid > .panel {
   min-height: 126px;
 }
+.detail-grid .info {
+  gap: 9px;
+}
+@media (min-width: 1021px) {
+  .detail-grid .candidates {
+    padding-block: 20px;
+  }
+  .candidates > .section-head {
+    margin-bottom: 5px;
+  }
+  .person-row .btn {
+    min-width: 108px;
+  }
+  .execution.review-result {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto auto;
+    gap: clamp(18px, 3vw, 50px);
+  }
+  .execution.review-result > .btn {
+    min-width: 106px;
+  }
+}
+.person-row strong,
+.person-row > span,
+.execution span,
+.worker-name,
+.result-copy {
+  overflow-wrap: anywhere;
+}
 .stage {
   display: grid;
   grid-template-columns: minmax(0, 2.56fr) minmax(0, 1fr);
@@ -61,7 +90,7 @@
 }
 .steps .passed i {
   background: white;
-  color: var(--blue);
+  color: var(--link);
 }
 .progress-summary {
   background: linear-gradient(#dddfe1, #eaebec);
@@ -218,7 +247,7 @@
   grid-template-columns: 26% minmax(0, 1fr);
 }
 .info dt {
-  color: #797e88;
+  color: #686f7a;
   font-size: 12px;
 }
 .info dd {
@@ -270,7 +299,7 @@
 }
 .point-list em {
   font-size: 12px;
-  color: #888d96;
+  color: #686f7a;
   font-style: normal;
 }
 .point-list small {
@@ -285,14 +314,14 @@
   box-shadow: inset 0 0 0 1px #659afe26;
 }
 .point-list .active em {
-  color: var(--blue);
+  color: var(--link);
 }
 .point-list .complete i {
   background: #d9f2e3;
   color: #39a769;
 }
 .point-list .complete em {
-  color: #35ac6a;
+  color: #157a40;
 }
 .timeline article {
   display: grid;

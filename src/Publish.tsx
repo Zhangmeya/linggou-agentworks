@@ -11,7 +11,7 @@ import {
   useTemplate,
   validateTask,
 } from '../domain/helpers.ts'
-import { go, useRoute, useWorkspace } from './workspace'
+import { go, useRoute, useWorkspace, listReturn } from './workspace'
 import { Button, Choice, Confirm, Field, Files, PageTitle, RoleAvatar, Skills } from './ui'
 import { RoleForm } from './Roles'
 import { Points, TemplateEditor, TemplateLabels, TemplateLibrary } from './Templates'
@@ -26,15 +26,36 @@ function taskFields(task: Task): TaskInput {
 function restore(key: string) {
   try {
     const data = sessionStorage.getItem(key)
-    if (data) return JSON.parse(data) as { form: TaskInput; step: number; mode: 'pick' | 'custom'; base: string }
+    if (!data) return
+    const saved = JSON.parse(data) as { form: TaskInput; step: number; mode: 'pick' | 'custom'; base: string }
+    const { form, step, mode, base } = saved
+    // Preserve incomplete drafts. Ignore incompatible cache entries before rendering fields.
+    const matches = (value: unknown, example: object) =>
+      typeof value === 'object' &&
+      !!value &&
+      Object.entries(example).every(([k, v]) => {
+        const given = (value as Record<string, unknown>)[k]
+        return Array.isArray(v) ? Array.isArray(given) : typeof given === typeof v
+      })
+    if (
+      [0, 1, 2].includes(step) &&
+      ['pick', 'custom'].includes(mode) &&
+      typeof base === 'string' &&
+      matches(form, emptyTask()) &&
+      form.skills.every((s) => typeof s === 'string') &&
+      form.points.every((p) => matches(p, newPoint())) &&
+      form.files.every((f) => matches(f, { id: '', name: '', size: 0 }))
+    )
+      return saved
   } catch {}
 }
 export function Publish({ task }: { task?: Task }) {
   const { params } = useRoute()
-  const { w, commit, busy, toast } = useWorkspace()
+  const { w, commit, busy, toast, viewer } = useWorkspace()
   const source = params.get('project') || ''
   const linked = w.projects.find((p) => p.id === source)
-  const storage = 'aw-publish-v2-' + (task?.id || source || 'new')
+  const storage =
+    'aw-publish-v2-' + (viewer.mode === 'trial' ? viewer.id + '-' : '') + (task?.id || source || 'new')
   const current = task ? taskFields(task) : undefined
   const revision = current ? JSON.stringify(current) : ''
   const [cached] = useState(() => restore(storage))
@@ -48,6 +69,7 @@ export function Publish({ task }: { task?: Task }) {
     cached?.mode || (form.templateId || !form.points.length ? 'pick' : 'custom'),
   )
   const [overlay, setOverlay] = useState<'role' | 'exit' | 'library' | 'new' | Template>()
+  const [replacement, setReplacement] = useState<Template>()
   const [sending, setSending] = useState(false)
   const [dirty, setDirty] = useState(!!cached)
   const [error, setError] = useState('')
@@ -57,7 +79,10 @@ export function Publish({ task }: { task?: Task }) {
   const options = w.projects.filter((p) => (!p.archived && p.status !== '已完成') || p.id === form.projectId)
   const template = w.templates.find((t) => t.id === form.templateId)
   const selected = w.roles.find((r) => r.id === form.roleId)
-  const back = source ? '/projects/' + source : live ? '/tasks/' + task.id : '/tasks'
+  const back = listReturn(
+    params.get('from'),
+    source && linked ? '/projects/' + linked.id : live ? '/tasks/' + task.id : '/tasks',
+  )
   useEffect(() => {
     if (dirty)
       try {
@@ -85,7 +110,7 @@ export function Publish({ task }: { task?: Task }) {
   function basic(part: Partial<TaskInput>) {
     const changeDate = part.start !== undefined || part.due !== undefined
     if (changeDate && template && !assigned)
-      part.points = useTemplate(template.points, part.start ?? form.start, part.due ?? form.due)
+      part.points = useTemplate(form.points, part.start ?? form.start, part.due ?? form.due)
     update(part)
   }
   function cancel() {
@@ -105,6 +130,7 @@ export function Publish({ task }: { task?: Task }) {
         const issue = validateTask(form, p)
         if (issue) {
           setStep(p)
+          scrollTop()
           setError(issue)
           toast(issue, true)
           return
@@ -115,11 +141,23 @@ export function Publish({ task }: { task?: Task }) {
     scrollTop()
   }
   function choose(id: string, role: RoleInput) {
+    if (id === form.roleId) return
     const per = splitBudget(form.budget, form.people)
-    update({ roleId: id, skills: role.skills, fee: form.fee || per, requirements: '' })
+    update({ roleId: id, skills: role.skills, fee: form.fee || per })
   }
-  function selectTemplate(t: Template) {
+  function selectTemplate(t: Template, confirmed = false) {
     if (assigned && task.done) return toast('已有确认记录，不能替换检查点模板', true)
+    if (
+      !confirmed &&
+      !form.templateId &&
+      form.points.length &&
+      JSON.stringify(form.points) !== JSON.stringify([newPoint()])
+    ) {
+      setOverlay(undefined)
+      setReplacement(t)
+      return
+    }
+    setReplacement(undefined)
     update({ templateId: t.id, points: useTemplate(t.points, form.start, form.due) })
     setMode('pick')
     setOverlay(undefined)
@@ -144,6 +182,7 @@ export function Publish({ task }: { task?: Task }) {
             : validateTask(form, i)
         if (issue) {
           setStep(i)
+          scrollTop()
           setError(issue)
           toast(issue, true)
           return
@@ -158,7 +197,12 @@ export function Publish({ task }: { task?: Task }) {
       try {
         sessionStorage.removeItem(storage)
       } catch {}
-      go(draft ? '/tasks?tab=草稿' : '/tasks/' + id, true)
+      go(
+        draft
+          ? '/tasks?tab=草稿'
+          : '/tasks/' + id + (params.has('from') ? '?from=' + encodeURIComponent(back) : ''),
+        true,
+      )
     }
   }
   const close = () => {
@@ -174,6 +218,7 @@ export function Publish({ task }: { task?: Task }) {
       <TemplateEditor
         editing={overlay === 'new'}
         template={overlay === 'new' ? undefined : overlay}
+        select={selectTemplate}
         saved={selectTemplate}
         close={close}
       />
@@ -233,7 +278,15 @@ export function Publish({ task }: { task?: Task }) {
                   type="number"
                   value={form.budget || ''}
                   disabled={assigned}
-                  onChange={(e) => update({ budget: Number(e.target.value) })}
+                  onChange={(e) => {
+                    const budget = Number(e.target.value)
+                    update({
+                      budget,
+                      ...(form.roleId && form.fee === splitBudget(form.budget, form.people)
+                        ? { fee: splitBudget(budget, form.people) }
+                        : {}),
+                    })
+                  }}
                   min={0.01}
                   step={0.01}
                   placeholder="请输入预算上限"
@@ -255,7 +308,7 @@ export function Publish({ task }: { task?: Task }) {
                     update({
                       projectId: id,
                       milestoneId: '',
-                      group: w.projects.find((p) => p.id === id)?.group || form.group,
+                      group: w.projects.find((p) => p.id === id)?.group ?? '',
                     })
                   }
                 />
@@ -380,17 +433,20 @@ export function Publish({ task }: { task?: Task }) {
                   type="number"
                   min="1"
                   max="365"
+                  onBlur={() => {
+                    if (!form.duration) update({ duration: 5 })
+                  }}
                   value={form.duration || ''}
                   onChange={(e) => update({ duration: Number(e.target.value) })}
                 />
               </Field>
-              <small className="full">
-                预计结算 {money(settlement(form), 2)}　按 {form.people} 人计算，预算上限 {money(form.budget, 2)}
-              </small>
               <div className="field">
                 <span className="label">技术要求（选填）</span>
                 <Skills items={w.skills} value={form.skills} onChange={(skills) => update({ skills })} />
               </div>
+              <small className="budget-summary">
+                预计结算 {money(settlement(form), 2)}　按 {form.people} 人计算，预算上限 {money(form.budget, 2)}
+              </small>
               <Field label="能力要求（选填）" full>
                 <textarea
                   value={form.requirements}
@@ -519,6 +575,19 @@ export function Publish({ task }: { task?: Task }) {
         )}
       </footer>
       {overlay === 'role' && <RoleForm saved={choose} close={() => setOverlay(undefined)} />}
+      {replacement && (
+        <Confirm
+          title="替换已编辑的检查点"
+          close={() => {
+            setMode('custom')
+            setReplacement(undefined)
+          }}
+          confirm={() => selectTemplate(replacement, true)}
+          submit="确认替换"
+        >
+          选择「{replacement.name}」将替换当前的 {form.points.length} 个检查点及计划日期。取消可保留已编辑内容。
+        </Confirm>
+      )}
       {overlay === 'exit' && (
         <Confirm title="退出编辑" close={() => setOverlay(undefined)} confirm={cancel} submit="放弃修改">
           当前编辑的内容尚未保存，退出将放弃本次修改。

@@ -1,5 +1,8 @@
 import { createRoot } from 'react-dom/client'
-import { useRoute, useWorkspace, WorkspaceProvider } from './workspace'
+import { AccessGate } from './Access'
+import { AccountManagement } from './Accounts'
+import { WorkerPortal } from './WorkerPortal'
+import { useRoute, useWorkspace } from './workspace'
 import { TaskDetail } from './Details'
 import { TaskCenter, ArchiveList } from './Lists'
 import { Shell } from './Shell'
@@ -23,10 +26,29 @@ import './dashboard.css'
 import './forms.css'
 import './projects.css'
 import './chat.css'
+import './access.css'
 
 function Pages() {
   const { section, id, href } = useRoute()
-  const { w } = useWorkspace()
+  const { w, viewer } = useWorkspace()
+  if (viewer.role === '零工') return <WorkerPortal />
+  if (viewer.role === '财务专员') return section === 'invoices' ? <Invoices /> : <Finance />
+  if (
+    viewer.role === '项目负责人' &&
+    ['members', 'accounts', 'groups', 'agents', 'models', 'api', 'finance', 'invoices'].includes(section)
+  )
+    return (
+      <Empty
+        action={
+          <a href="#/" className="link">
+            返回工作台
+          </a>
+        }
+      >
+        当前账号没有该页面的访问权限
+      </Empty>
+    )
+  if (section === 'accounts' && viewer.mode === 'trial') return <AccountManagement />
   const task = w.tasks.find((t) => t.id === id)
   if (id && ['tasks', 'publish'].includes(section) && !task)
     return (
@@ -105,8 +127,9 @@ function App() {
     </Shell>
   )
 }
-createRoot(document.getElementById('root')!).render(
-  <WorkspaceProvider>
+export const root = createRoot(document.getElementById('root')!)
+root.render(
+  <AccessGate>
     <App />
-  </WorkspaceProvider>,
+  </AccessGate>,
 )

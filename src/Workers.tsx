@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Upload } from 'lucide-react'
+import { Download } from 'lucide-react'
 import type { Worker } from '../domain/model.ts'
 import { downloadCSV, useRoute, useWorkspace } from './workspace'
 import { AddButton, Badge, Button, Choice, PageTitle, Panel, SearchBox, Stats } from './ui'
@@ -28,11 +28,20 @@ export function Workers() {
   }
   const unique = (k: 'city' | 'role') => [...new Set(w.workers.map((p) => p[k]))]
   const premium = w.workers.filter((p) => p.level === '高级会员')
-  function exportAll() {
+  function exportRows() {
     const headers = ['姓名', '简介', '城市', '角色', '等级', '评分', '完成率', '已完成任务']
     downloadCSV('零工库', [
       headers,
-      ...w.workers.map((p) => [p.name, p.bio, p.city, p.role, p.level, p.rating, p.completion + '%', p.count]),
+      ...rows.map((p) => [
+        p.name,
+        p.bio,
+        p.city,
+        p.role,
+        p.level,
+        p.rating || '—',
+        p.count ? p.completion + '%' : '—',
+        p.count,
+      ]),
     ])
   }
   return (
@@ -69,12 +78,13 @@ export function Workers() {
             <Choice value={role} onChange={setRole} placeholder="全部角色" items={unique('role')} />
             <Choice value={level} onChange={setLevel} placeholder="全部等级" items={['高级会员', '普通会员']} />
           </div>
-          <Button size="sm" className="rect" onClick={exportAll}>
-            <Upload size={16} />
-            导出全部
+          <Button size="sm" className="rect" onClick={exportRows} disabled={!rows.length}>
+            <Download size={16} />
+            {rows.length === w.workers.length ? '导出全部' : '导出筛选结果'}
           </Button>
         </div>
         <Table
+          kind="worker-table"
           headers={['姓名/简介', '城市', '角色', '等级', '评分', '完成率']}
           rows={rows.map((p) => ({
             id: p.id,

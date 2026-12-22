@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Download } from 'lucide-react'
-import { company } from '../domain/constants.ts'
+import { TaskModal } from './Details'
 import type { Dispute, Invoice } from '../domain/model.ts'
 import {
   activeTasks,
@@ -28,7 +28,7 @@ import {
   Tabs,
 } from './ui'
 import { Table } from './Lists'
-import { NoticeRow } from './Dashboard'
+import { CreditButton, NoticeRow } from './Dashboard'
 
 export function Notices() {
   const { w, commit } = useWorkspace()
@@ -160,31 +160,37 @@ export function Disputes() {
   )
 }
 export function Finance() {
-  const { w } = useWorkspace()
+  const { w, viewer } = useWorkspace()
+  const [payId, setPayId] = useState('')
+  const paymentTask = w.tasks.find((t) => t.id === payId && t.state === '待付款')
+  const limited = viewer.role === '财务专员'
   const [q, setQ] = useState('')
   const [tab, setTab] = useState('资金流水')
   const pending = tab === '待结算'
-  const rows = pending
-    ? pendingPayments(w).map((t) => ({
-        id: t.id,
-        taskId: t.id,
-        name: t.name + (t.archived ? '（已归档）' : ''),
-        at: t.logs.find((l) => l.text.startsWith('验收通过'))?.at || t.logs[0]?.at || t.created,
-        amount: settlement(t),
-        person: t.assigned.map((id) => w.workers.find((p) => p.id === id)?.name).join('、'),
-      }))
-    : w.payments
+  const credit = tab === '充值记录'
+  const rows = credit
+    ? (w.credits || []).map((c) => ({ ...c, name: '模拟充值', taskId: '' }))
+    : pending
+      ? pendingPayments(w).map((t) => ({
+          id: t.id,
+          taskId: t.id,
+          name: t.name + (t.archived ? '（已归档）' : ''),
+          at: t.logs.find((l) => l.text.startsWith('验收通过'))?.at || t.logs[0]?.at || t.created,
+          amount: settlement(t),
+          person: t.assigned.map((id) => w.workers.find((p) => p.id === id)?.name).join('、'),
+        }))
+      : w.payments
   const items = rows.filter((i) => (i.name + ' ' + i.person).toLowerCase().includes(q.trim().toLowerCase()))
   function exportList() {
     downloadCSV(tab, [
-      ['任务名称', '收款人', '金额（元）', '时间', '状态', '类型'],
+      [credit ? '摘要' : '任务名称', credit ? '操作人' : '收款人', '金额（元）', '时间', '状态', '类型'],
       ...items.map((t) => [
         t.name,
         t.person,
         t.amount,
         new Date(t.at).toLocaleString('zh-CN'),
         pending ? '待结算' : '已完成',
-        '本机模拟',
+        '模拟',
       ]),
     ])
   }
@@ -192,8 +198,18 @@ export function Finance() {
     <>
       <PageTitle
         title="财务中心"
-        sub="资金概览与任务结算。本机模拟账目，不产生真实交易。"
-        actions={<Button onClick={() => go('/invoices')}>发票管理</Button>}
+        sub="资金概览与任务结算。模拟账目，不产生真实交易。"
+        actions={
+          <>
+            <Button onClick={() => go('/invoices')}>发票管理</Button>
+            <CreditButton
+              onSaved={() => {
+                setQ('')
+                setTab('充值记录')
+              }}
+            />
+          </>
+        }
       />
       <Stats
         items={[
@@ -205,9 +221,16 @@ export function Finance() {
       />
       <Panel className="list-panel">
         <div className="tools">
-          <Tabs tabs={['资金流水', '待结算']} value={tab} onChange={setTab} />
+          <Tabs
+            tabs={['资金流水', '待结算', '充值记录']}
+            value={tab}
+            onChange={(value) => {
+              setQ('')
+              setTab(value)
+            }}
+          />
           <div className="filters">
-            <SearchBox value={q} onChange={setQ} placeholder="搜索任务 / 收款人" />
+            <SearchBox value={q} onChange={setQ} placeholder={credit ? '搜索操作人' : '搜索任务 / 收款人'} />
             <Button size="sm" className="rect" disabled={!items.length} onClick={exportList}>
               <Download size={16} />
               导出明细
@@ -215,31 +238,64 @@ export function Finance() {
           </div>
         </div>
         <Table
-          headers={['关联任务', '收款人', '时间', '金额', '状态', '操作']}
+          headers={[
+            credit ? '摘要' : '关联任务',
+            credit ? '操作人' : '收款人',
+            '时间',
+            '金额',
+            '状态',
+            credit ? '类型' : '操作',
+          ]}
           rows={items.map((tx) => ({
             id: tx.id,
-            target: '/tasks/' + tx.taskId,
+            target: limited || credit ? undefined : '/tasks/' + tx.taskId,
             cells: [
-              <a href={'#/tasks/' + tx.taskId}>{tx.name}</a>,
+              limited || credit ? tx.name : <a href={'#/tasks/' + tx.taskId}>{tx.name}</a>,
               tx.person,
               stamp(tx.at),
               <strong>
-                {pending ? '' : '−'}
+                {credit ? '+' : pending ? '' : '−'}
                 {money(tx.amount, 2)}
               </strong>,
               <Badge color={pending ? 'orange' : 'green'}>{pending ? '待结算' : '已完成'}</Badge>,
-              <a className="link" href={'#/tasks/' + tx.taskId}>
-                {pending && !w.tasks.find((t) => t.id === tx.taskId)?.archived ? '查看并结算' : '查看任务'}
-              </a>,
+              credit ? (
+                '模拟'
+              ) : limited ? (
+                pending ? (
+                  w.tasks.find((t) => t.id === tx.taskId)?.archived ? (
+                    '待恢复'
+                  ) : w.disputes.some((d) => d.taskId === tx.taskId && !d.result) ? (
+                    '争议处理中'
+                  ) : (
+                    <button className="link" onClick={() => setPayId(tx.taskId)}>
+                      查看并结算
+                    </button>
+                  )
+                ) : (
+                  <a className="link" href="#/invoices">
+                    发票管理
+                  </a>
+                )
+              ) : (
+                <a className="link" href={'#/tasks/' + tx.taskId}>
+                  {pending && !w.tasks.find((t) => t.id === tx.taskId)?.archived ? '查看并结算' : '查看任务'}
+                </a>
+              ),
             ],
           }))}
         />
       </Panel>
+      {paymentTask && <TaskModal t={paymentTask} op="pay" close={() => setPayId('')} />}
     </>
   )
 }
 export function Invoices() {
-  const { w, commit, toast } = useWorkspace()
+  const {
+    w,
+    commit,
+    toast,
+    viewer: { company, role },
+  } = useWorkspace()
   const [tab, setTab] = useState('全部')
   const [editor, setEditor] = useState<Invoice | 'new'>()
   const [title, setTitle] = useState(company)
@@ -260,7 +316,7 @@ export function Invoices() {
   async function save() {
     const id = await commit(
       { type: 'invoice.save', id: typeof editor === 'object' ? editor.id : undefined, title, txId: tx, register },
-      register ? '已在本机登记' : '草稿已保存',
+      register ? '已登记' : '草稿已保存',
     )
     if (id) {
       setEditor(undefined)
@@ -271,7 +327,7 @@ export function Invoices() {
     <>
       <PageTitle
         title="发票管理"
-        sub="按结算流水登记发票信息，仅作本机记录，不提交开票申请。"
+        sub="按结算流水登记发票信息，仅作工作区记录，不提交开票申请。"
         actions={<AddButton onClick={() => open()}>新增登记</AddButton>}
       />
       <Panel title="发票记录" className="list-panel">
@@ -294,6 +350,10 @@ export function Invoices() {
                   <button className="link" onClick={() => open(i)}>
                     编辑
                   </button>
+                ) : role === '财务专员' ? (
+                  <a className="link" href="#/finance">
+                    查看流水
+                  </a>
                 ) : (
                   <a className="link" href={'#/tasks/' + p.taskId}>
                     查看任务
@@ -307,6 +367,7 @@ export function Invoices() {
       {editor && (
         <Modal
           title="发票登记"
+          record={editor === 'new' ? undefined : w.invoices.find((i) => i.id === editor.id)}
           close={() => setEditor(undefined)}
           save={save}
           submit={register ? '确认登记' : '保存草稿'}

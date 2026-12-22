@@ -1,0 +1,21 @@
+# 替换示例域名和证书路径。仅在受控内测网段或企业 VPN 的 HTTPS 入口提供服务。
+server {
+    listen 443 ssl;
+    server_name work.example.com;
+    ssl_certificate /etc/nginx/certs/work.example.com.crt;
+    ssl_certificate_key /etc/nginx/certs/work.example.com.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    client_max_body_size 50m;
+    client_body_timeout 120s;
+
+    location / {
+        proxy_pass http://127.0.0.1:5190;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 130s;
+        proxy_send_timeout 130s;
+        proxy_buffering off;
+    }
+}

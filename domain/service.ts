@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { Command, Notice, Task, Workspace, Attachment } from './model.ts'
-import { admin, inviteCode } from './model.ts'
+import { admin as defaultAdmin, inviteCode } from './model.ts'
 import { checkPoints, day, money, settlement, validateTask } from './helpers.ts'
 import { reply } from './assistant.ts'
 
@@ -19,13 +19,30 @@ const numberFor = (prefix: string, n: number) =>
   prefix + '-' + day().replaceAll('-', '') + '-' + String(n + 1).padStart(3, '0')
 
 // Apply one validated command to a fresh snapshot inside the SQLite transaction.
-export function apply(w: Workspace, c: Command, hasFile: (file: Attachment | string) => boolean = () => false) {
+export function apply(
+  w: Workspace,
+  c: Command,
+  hasFile: (file: Attachment | string) => boolean = () => false,
+  actor?: { name: string; id: string },
+) {
+  const admin = actor?.name || defaultAdmin
   const at = new Date().toISOString()
+  function checkSkills(selected: string[]) {
+    requireValue(new Set(selected).size === selected.length, '请勿重复选择技能标签')
+    const missing = selected.filter((name) => !w.skills.includes(name))
+    requireValue(!missing.length, '请移除已失效的技能标签「' + missing.join('、') + '」')
+  }
   function notice(title: string, text: string, url: string, kind: Notice['kind'] = '新') {
     w.notices.unshift({ id: key(), title, text, url, kind, read: false, at })
   }
   function log(t: Task, text: string, files?: Attachment[]) {
-    t.logs.unshift({ at, text, files })
+    t.logs.unshift({
+      at,
+      text,
+      files,
+      ...(actor ? { actor: admin, actorId: actor.id } : {}),
+      kind: c.type === 'task.action' ? c.action : c.type,
+    })
   }
   function checkFiles(files: Attachment[]) {
     requireValue(
@@ -100,6 +117,20 @@ export function apply(w: Workspace, c: Command, hasFile: (file: Attachment | str
     }
     case 'archive': {
       const item = c.entity === 'project' ? byId(w.projects, c.id) : byId(w.tasks, c.id)
+      if (c.archived && c.entity === 'project') {
+        requireValue(
+          !w.tasks.some((t) => t.projectId === c.id && !t.archived && t.state !== '已完成'),
+          '请先完成或归档该项目的未完成任务',
+        )
+      }
+      if (!c.archived && c.entity === 'task') {
+        const t = byId(w.tasks, c.id)
+        const p = w.projects.find((p) => p.id === t.projectId)
+        requireValue(
+          !p?.archived && (p?.status !== '已完成' || t.state === '已完成'),
+          '请先恢复项目并调整项目状态',
+        )
+      }
       if (c.archived && c.entity === 'task')
         requireValue(!w.disputes.some((d) => d.taskId === c.id && !d.result), '请先解决相关争议')
       item.archived = c.archived
@@ -126,6 +157,7 @@ export function apply(w: Workspace, c: Command, hasFile: (file: Attachment | str
         if (data.milestoneId) byId(project.milestones, data.milestoneId)
       } else requireValue(!data.milestoneId, '请先关联项目')
       if (data.roleId) byId(w.roles, data.roleId)
+      checkSkills(data.skills)
       if (data.templateId) byId(w.templates, data.templateId)
       if (data.group) requireValue(w.groups.includes(data.group), '用户组不存在')
       checkFiles(data.files)
@@ -237,7 +269,7 @@ export function apply(w: Workspace, c: Command, hasFile: (file: Attachment | str
         return t.id
       } else {
         requireValue(active, '仅进行中任务可以打卡')
-        t.punches.unshift({ at, text: admin + ' · ' + (c.text || '工作打卡') })
+        t.punches.unshift({ at, actor: admin, actorId: actor?.id, text: admin + ' · ' + (c.text || '工作打卡') })
         return t.id
       }
       log(t, info + (c.text ? ' · ' + c.text : ''), c.files)
@@ -245,7 +277,8 @@ export function apply(w: Workspace, c: Command, hasFile: (file: Attachment | str
       return t.id
     }
     case 'role.save': {
-      if (c.data.image) requireValue(hasFile(c.data.image), '头像文件不存在')
+      checkSkills(c.data.skills)
+      if (c.data.image) requireValue(hasFile(c.data.image), '请上传 2 MB 以内的 PNG、JPG 或 WebP 头像')
       requireValue(!w.roles.some((r) => r.name === c.data.name && r.id !== c.id), '已有同名角色')
       if (c.id) {
         const old = byId(w.roles, c.id)
@@ -267,6 +300,10 @@ export function apply(w: Workspace, c: Command, hasFile: (file: Attachment | str
     case 'template.save': {
       const error = checkPoints(c.data.points)
       requireValue(!error, error)
+      requireValue(
+        !w.templates.some((t) => t.own && t.name === c.data.name && t.id !== c.id),
+        '我的模板中已有同名模板',
+      )
       if (c.id) {
         const item = byId(w.templates, c.id)
         requireValue(item.own, '请先复制到我的模板再编辑')
@@ -276,6 +313,16 @@ export function apply(w: Workspace, c: Command, hasFile: (file: Attachment | str
       const id = key()
       w.templates.unshift({ ...c.data, id, own: true })
       return id
+    }
+    case 'worker.profile': {
+      const worker = byId(w.workers, actor?.id || '')
+      checkFiles(c.data.samples ?? [])
+      requireValue(
+        w.roles.some((r) => r.name === c.data.role),
+        '请选择已有任务角色',
+      )
+      Object.assign(worker, c.data)
+      return worker.id
     }
     case 'worker.join': {
       requireValue(c.code === inviteCode, '邀请码不正确')
@@ -294,6 +341,7 @@ export function apply(w: Workspace, c: Command, hasFile: (file: Attachment | str
         ...c.data,
         id,
         level: '普通会员',
+        joinedOn: day(),
         invited: true,
         count: 0,
         rating: 0,
@@ -350,8 +398,8 @@ export function apply(w: Workspace, c: Command, hasFile: (file: Attachment | str
       if (c.id) {
         const prev = byId(w.members, c.id)
         requireValue(
-          prev.name !== admin || (prev.name === c.name && prev.role === c.role),
-          '本机管理员名称和角色不可修改',
+          prev.id !== 'user0' || (prev.name === c.name && prev.role === c.role),
+          '初始管理员名称和角色不可修改',
         )
         w.projects.forEach((p) => {
           if (p.owner === prev.name) p.owner = c.name
@@ -374,6 +422,17 @@ export function apply(w: Workspace, c: Command, hasFile: (file: Attachment | str
       }
       const id = key()
       w.settings.push({ ...data, id })
+      return id
+    }
+    case 'fund.credit': {
+      const fen = Math.round(c.amount * 100)
+      requireValue(fen > 0, '模拟充值金额应至少为 0.01 元')
+      const next = Math.round(w.balance * 100) + fen
+      requireValue(next <= 99999999999, '模拟余额不能超过 999,999,999.99 元')
+      const id = key()
+      w.balance = next / 100
+      w.credits ??= []
+      w.credits.unshift({ id, at, person: admin, amount: fen / 100 })
       return id
     }
     case 'invoice.save': {

@@ -1,6 +1,6 @@
 {
   "name": "linggou-agentworks",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,16 +8,34 @@
   },
   "scripts": {
     "start": "node server/start.mjs",
+    "trial": "node server/trial.mjs",
+    "manage": "node server/manage.mjs",
     "dev": "node server/dev.mjs",
     "build": "tsc -b && vite build && node scripts/build-server.mjs",
-    "format": "prettier --write \"src/**/*.{tsx,css}\" \"domain/*.ts\" \"server/*.mjs\" \"scripts/*.mjs\" \"tests/*.mjs\" vite.config.ts",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"domain/*.ts\" \"server/*.mjs\" \"scripts/*.mjs\" \"tests/*.mjs\" vite.config.ts",
     "check:build": "node scripts/check-build.mjs",
-    "check": "tsc -b && node --test tests/*.test.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "check:pages": "node tests/screens.browser.mjs",
+    "check:trial": "node tests/trial.browser.mjs",
+    "check:readiness": "node tests/readiness.mjs",
+    "check:proxy": "node tests/https.browser.mjs",
+    "check:operations": "node tests/operations.browser.mjs",
+    "check:audit-pages": "node tests/audit-pages.mjs",
+    "check:accessibility": "node tests/accessibility.browser.mjs",
+    "check:boundaries": "node tests/boundaries.browser.mjs",
+    "check:touch": "node tests/touch.browser.mjs",
+    "check:recovery": "node tests/recovery.browser.mjs",
+    "check:flows": "npm run check:pages && npm run check:operations && npm run check:trial",
+    "check:browser": "npm run check:flows && npm run check:proxy && npm run check:recovery && npm run check:touch && npm run check:boundaries",
+    "package:linux": "node scripts/package-linux.mjs",
+    "check:linux": "node scripts/check-linux.mjs",
+    "review": "node scripts/review.mjs",
+    "check:review": "node tests/review.browser.mjs",
+    "check": "tsc -b && node --test --test-concurrency=2 tests/*.test.mjs",
+    "test": "node --test --test-concurrency=2 tests/*.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",
-    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/barlow": "^5.3.1",
     "china-area-data": "^5.0.1",
     "lucide-react": "^0.577.0",
     "react": "^19.3.1",
@@ -25,12 +43,17 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "axe-core": "^4.14.1",
     "esbuild": "^0.28.2",
+    "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
+    "tar": "^8.1.12",
     "typescript": "5.9",
     "vite": "^7.3.8"
   }

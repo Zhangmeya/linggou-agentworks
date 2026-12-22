@@ -84,6 +84,7 @@ export function seed(): Workspace {
       completion: [98, 98, 96, 97, 94, 92, 97][i % 7],
       count: [15, 18, 7, 2, 8, 11, 6, 17][i % 8],
       works: role.skills.slice(0, 2).map((s, n) => ['城市文化节', '未来办公空间'][n] + ' · ' + s),
+      joinedOn: day(-Math.floor((i * i) / 6)),
       invited: i < 2,
     }
   })

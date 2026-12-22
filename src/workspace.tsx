@@ -2,10 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, us
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertCircle, CheckCircle2, RefreshCw, X } from 'lucide-react'
-import type { Command, Snapshot, Workspace, Attachment } from '../domain/model.ts'
+import { request, RequestError, expireSession } from './client'
+import type { Command, Snapshot, Workspace, Attachment, Viewer } from '../domain/model.ts'
 
 type Toast = (text: string, error?: boolean) => void
 type ContextValue = {
+  viewer: Viewer
   w: Workspace
   commit: (command: Command, success?: string) => Promise<string | null>
   toast: Toast
@@ -30,7 +32,11 @@ const subscribe = (handler: () => void) => {
 }
 export function useRoute() {
   const hash = useSyncExternalStore(subscribe, () => location.hash)
-  const route = new URL(hash.slice(1) || '/', location.origin)
+  const raw = hash.slice(1)
+  const route = new URL(
+    raw.startsWith('/') && !raw.startsWith('//') && !raw.includes('\\') ? raw : '/',
+    location.origin,
+  )
   const [section = '', id = '', part = ''] = route.pathname.split('/').slice(1)
   return {
     section,
@@ -40,6 +46,25 @@ export function useRoute() {
     params: route.searchParams,
     href: route.pathname + route.search,
   }
+}
+// Keep list filters and the current page in the hash so detail links can return to the same rows.
+export function useListRoute() {
+  const { params, path, href } = useRoute()
+  const update = (patch: Record<string, string>) => {
+    const next = new URLSearchParams(params)
+    if (!('page' in patch)) next.delete('page')
+    for (const [name, value] of Object.entries(patch)) {
+      if (value) next.set(name, value)
+      else next.delete(name)
+    }
+    go(path + (next.size ? '?' + next.toString() : ''), true)
+  }
+  const routeFor = (target: string) =>
+    href === path && !path.startsWith('/projects/') ? target : target + '?from=' + encodeURIComponent(href)
+  return { params, update, routeFor }
+}
+export function listReturn(value: string | null, fallback: string) {
+  return value && /^\/(?:tasks|projects(?:\/[a-zA-Z0-9_-]+)?)(?:\?[^#]*)?$/.test(value) ? value : fallback
 }
 export function downloadCSV(filename: string, rows: (string | number)[][]) {
   const csv = rows
@@ -64,22 +89,16 @@ export async function upload(file: File): Promise<Attachment> {
     throw Error('请选择允许上传的非敏感文件')
   if (file.size > 50 * 1024 * 1024) throw Error('单个文件不能超过 50 MB')
   if (!file.size) throw Error('不能上传空文件')
-  const res = await fetch('/api/files?name=' + encodeURIComponent(file.name), {
-    method: 'POST',
-    body: file,
-    headers: { 'Content-Type': 'application/octet-stream' },
-  })
-  const body = await res.json()
-  if (!res.ok) throw Error(body.error || '文件上传失败')
-  return body
+  return request<Attachment>('files?name=' + encodeURIComponent(file.name), file)
 }
-export function WorkspaceProvider({ children }: { children: ReactNode }) {
+export function WorkspaceProvider({ children, account }: { children: ReactNode; account?: string }) {
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [fatal, setFatal] = useState('')
   const [busy, setBusy] = useState(false)
   const [banner, setBanner] = useState<{ text: string; error: boolean }>()
   const toast = useCallback((text: string, error = false) => setBanner({ text, error }), [])
   const locked = useRef(false)
+  const uncertain = useRef<{ key: string; requestId: string } | null>(null)
   const events = useRef<BroadcastChannel | null>(null)
   useEffect(() => {
     if (banner) {
@@ -87,30 +106,57 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       return () => clearTimeout(timer)
     }
   }, [banner])
-  const update = (next: Snapshot) => setSnapshot((s) => (s && s.revision >= next.revision ? s : next))
-  const reload = useCallback(async () => {
-    try {
-      const r = await fetch('/api/workspace', { cache: 'no-store' })
-      if (!r.ok) throw Error('读取失败')
-      update(await r.json())
-      setFatal('')
-    } catch {
-      setFatal('无法连接本机工作区。请确认灵构智能服务正在运行。')
-    }
-  }, [])
+  const update = (next: Snapshot) =>
+    setSnapshot((s) => {
+      if (
+        !s ||
+        next.revision > s.revision ||
+        (next.revision === s.revision && (next.preferencesRevision || 0) > (s.preferencesRevision || 0))
+      )
+        return next
+      return s
+    })
+  const reload = useCallback(
+    async (background = false) => {
+      try {
+        const result = await request<Snapshot>('workspace', undefined, { background })
+        if (account && account !== result.viewer.id) return expireSession()
+        update(result)
+        setFatal('')
+      } catch (e) {
+        setFatal((e as Error).message)
+      }
+    },
+    [account],
+  )
   useEffect(() => {
     void reload()
+    let active = false
+    const interacted = () => {
+      active = true
+    }
+    const interactions = ['pointerdown', 'keydown', 'input', 'wheel']
+    for (const name of interactions) document.addEventListener(name, interacted, { passive: true, capture: true })
+    const editing = () =>
+      document.querySelector('.publish,.form-panel,.join,dialog[open] .field,dialog[open] .modal-actions')
     // Refresh idle views on a second local tab's changes. Keep open forms on
     // their original revision so conflicts are surfaced instead of overwritten.
     function refreshIdle() {
-      if (
-        locked.current ||
-        document.hidden ||
-        document.querySelector('.publish,.form-panel,.join,dialog[open] .field,dialog[open] .modal-actions')
-      )
-        return
-      void reload()
+      if (locked.current || document.hidden || editing()) return
+      void reload(true)
     }
+    const poll = window.setInterval(() => {
+      if (document.hidden || locked.current) return
+      const background = !active
+      active = false
+      if (editing()) {
+        void request<{ viewer?: Viewer }>('session', undefined, { background })
+          .then((s) => {
+            if (s.viewer?.id !== account) expireSession()
+          })
+          .catch(() => {})
+      } else void reload(background)
+    }, 30000)
     window.addEventListener('focus', refreshIdle)
     document.addEventListener('visibilitychange', refreshIdle)
     if ('BroadcastChannel' in window) {
@@ -118,42 +164,50 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       events.current.onmessage = refreshIdle
     }
     return () => {
+      window.clearInterval(poll)
+      for (const name of interactions) document.removeEventListener(name, interacted, true)
       window.removeEventListener('focus', refreshIdle)
       document.removeEventListener('visibilitychange', refreshIdle)
       events.current?.close()
       events.current = null
     }
-  }, [reload])
+  }, [reload, account])
   const commit = useCallback(
     async (command: Command, success?: string): Promise<string | null> => {
       if (locked.current || !snapshot) return null
       locked.current = true
       setBusy(true)
       try {
-        const r = await fetch('/api/command', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ revision: snapshot.revision, command }),
+        const key = JSON.stringify(command)
+        const requestId = uncertain.current?.key === key ? uncertain.current.requestId : crypto.randomUUID()
+        const send = () => request<Snapshot>('command', { revision: snapshot.revision, command, requestId })
+        uncertain.current = { key, requestId }
+        const body = await send().catch(async (e) => {
+          if (!(e instanceof RequestError) || e.status !== 0) throw e
+          await new Promise((resolve) => setTimeout(resolve, 350))
+          return send()
         })
-        const body = await r.json()
-        if (!r.ok) {
-          if (r.status === 409) await reload()
-          toast(body.error || '保存失败，请重试', true)
+        uncertain.current = null
+        if (body.viewer.id !== account) {
+          expireSession()
           return null
         }
+        setFatal('')
         update(body)
         events.current?.postMessage(body.revision)
         if (success) toast(success)
         return body.id ?? ''
-      } catch {
-        toast('连接中断，未能确认保存结果。请检查本机服务后刷新。', true)
+      } catch (e) {
+        if (e instanceof RequestError && e.status !== 0) uncertain.current = null
+        if (e instanceof RequestError && e.status === 409) await reload()
+        toast((e as Error).message, true)
         return null
       } finally {
         locked.current = false
         setBusy(false)
       }
     },
-    [snapshot, reload, toast],
+    [snapshot, reload, toast, account],
   )
   if (!snapshot)
     return (
@@ -170,7 +224,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       </div>
     )
   return (
-    <Context.Provider value={{ w: snapshot.data, commit, toast, busy, reload }}>
+    <Context.Provider value={{ viewer: snapshot.viewer, w: snapshot.data, commit, toast, busy, reload }}>
+      {fatal && (
+        <div className="offline-notice" role="alert">
+          同步中断，正在显示上次加载的数据。
+          <button className="link" onClick={() => void reload()}>
+            重新连接
+          </button>
+        </div>
+      )}
       {children}
       {banner &&
         createPortal(

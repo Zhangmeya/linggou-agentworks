@@ -8,3 +8,7 @@ test-results/
 *.log
 .env*
 !.env.example
+releases/
+.trial/
+*.sqlite*
+*.secret

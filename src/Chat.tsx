@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, ArrowUpRight, History, Plus } from 'lucide-react'
 import { go, useWorkspace, useRoute } from './workspace'
 import { Button, Modal } from './ui'
+import { assistantEnabled } from '../domain/helpers.ts'
 
 const quick = [
   ['发布任务', '/publish'],
@@ -10,6 +11,7 @@ const quick = [
 ]
 export function Chat() {
   const { w, commit, busy } = useWorkspace()
+  const enabled = assistantEnabled(w)
   const { id } = useRoute()
   const [text, setText] = useState('')
   const [history, setHistory] = useState(false)
@@ -22,7 +24,7 @@ export function Chat() {
     }
   }, [thread])
   async function send() {
-    if (!text.trim() || busy) return
+    if (!text.trim() || busy || !enabled) return
     const key = await commit({ type: 'chat', id: thread?.id, text: text.trim() })
     if (key) {
       setText('')
@@ -90,7 +92,8 @@ export function Chat() {
           <textarea
             ref={input}
             aria-label="描述你的问题或想完成的工作"
-            placeholder="描述你的问题或想完成的工作…"
+            placeholder={enabled ? '描述你的问题或想完成的工作…' : '本地助手已停用，请联系企业管理员'}
+            disabled={!enabled}
             value={text}
             maxLength={3000}
             onChange={(e) => setText(e.target.value)}
@@ -103,14 +106,14 @@ export function Chat() {
           />
           <Button
             tone="primary"
-            disabled={busy}
+            disabled={busy || !enabled}
             onClick={() => (text.trim() ? void send() : input.current?.focus())}
           >
             发送
             <ArrowUp size={16} />
           </Button>
         </div>
-        <small>本机规则问答 · 仅查询工作区数据，请核实重要信息。</small>
+        <small>工作区规则问答 · 仅查询本平台数据，请核实重要信息。</small>
       </div>
       {history && (
         <Modal title="历史对话" close={() => setHistory(false)} width={510}>

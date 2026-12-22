@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useState, type CSSProperties } from 'react'
 import { ArrowRight, ChevronDown, Plus } from 'lucide-react'
 import { categories, pointTypes } from '../domain/constants.ts'
 import type { Point, Template, TemplateInput } from '../domain/model.ts'
@@ -79,6 +79,7 @@ export function Points({ points, change, locked = 0, start, due }: PointsProps) 
                   <div className="percent">
                     <input
                       type="range"
+                      style={{ '--progress': p.percent + '%' } as CSSProperties}
                       disabled={disabled}
                       aria-label="进度滑块"
                       min="0"
@@ -168,30 +169,44 @@ export function TemplateLabels({ template: t }: { template: Template }) {
     </span>
   )
 }
+function copyName(templates: Template[], source: string) {
+  const base = source.slice(0, 85) + ' - 副本'
+  let name = base,
+    index = 2
+  while (templates.some((t) => t.name === name)) name = base + ' ' + index++
+  return name
+}
 export function TemplateEditor({
   template,
   editing,
   close,
   saved,
+  select,
 }: {
   template?: Template
   editing: boolean
   close: () => void
   saved?: (item: Template) => void
+  select?: (item: Template) => void
 }) {
   const { w, commit, toast, busy } = useWorkspace()
-  const [data, setData] = useState<TemplateInput>(() =>
+  const [draft, setData] = useState<TemplateInput>(() =>
     template
       ? { ...template, points: template.points.map((p) => ({ ...p })) }
       : { name: '', category: '设计', points: [newPoint()] },
   )
   const [edit, setEdit] = useState(editing)
+  const active = template ? w.templates.find((t) => t.id === template.id) : undefined
+  const [source, setSource] = useState(template)
+  const data = !edit && active ? active : draft
+  const changed = edit && !!source && JSON.stringify(source) !== JSON.stringify(active)
   const creating = !template
   const copy = template && !template.own
   useEffect(() => {
     document.getElementById('workspace')?.scrollTo(0, 0)
   }, [])
   async function save() {
+    if (changed) return toast('模板已更新，请先核对最新内容', true)
     if (!data.name.trim()) return toast('请填写模板名称', true)
     const issue = checkPoints(data.points)
     if (issue) return toast(issue, true)
@@ -208,7 +223,9 @@ export function TemplateEditor({
     }
   }
   const editAction = () => {
-    if (copy) setData((prev) => ({ ...prev, name: prev.name + ' - 副本' }))
+    if (!active) return toast('模板已不可用，请返回模板库', true)
+    setSource(active)
+    setData(copy ? { ...active, name: copyName(w.templates, active.name) } : active)
     setEdit(true)
   }
   return (
@@ -219,13 +236,30 @@ export function TemplateEditor({
         back={close}
         actions={
           !edit && (
-            <Button tone="primary" onClick={editAction}>
-              {copy ? '复制并编辑' : '编辑模板'}
-            </Button>
+            <>
+              <Button tone={select ? 'default' : 'primary'} onClick={editAction}>
+                {copy ? '复制并编辑' : '编辑模板'}
+              </Button>
+              {select && active && (
+                <Button tone="primary" onClick={() => select(active)}>
+                  选用模板
+                </Button>
+              )}
+            </>
           )
         }
       />
       <Panel className="form-panel">
+        {changed && (
+          <div className="form-error" role="alert">
+            模板已在其他页面更新，当前输入已保留。
+            {active && (
+              <button className="link" onClick={editAction}>
+                放弃本页修改并加载最新内容
+              </button>
+            )}
+          </div>
+        )}
         <h2>模板信息</h2>
         <div className="form-grid">
           <Field label="模板名称" required>
@@ -248,7 +282,7 @@ export function TemplateEditor({
         </div>
         <h2>检查点</h2>
         <Points
-          key={String(edit)}
+          key={String(edit) + JSON.stringify(edit ? source : active)}
           points={data.points}
           change={edit ? (points) => setData({ ...data, points }) : undefined}
         />
@@ -256,7 +290,7 @@ export function TemplateEditor({
       {edit && (
         <footer className="form-footer">
           <Button onClick={close}>取消</Button>
-          <Button tone="primary" disabled={busy} onClick={() => void save()}>
+          <Button tone="primary" disabled={busy || changed} onClick={() => void save()}>
             保存模板
           </Button>
         </footer>
@@ -291,10 +325,7 @@ export function TemplateLibrary({
       (tab === '全部' || t.own === (tab === '我的模板')) && t.name.toLowerCase().includes(q.trim().toLowerCase()),
   )
   async function copy(t: Template) {
-    const base = t.name.slice(0, 85) + ' - 副本'
-    let name = base,
-      i = 2
-    while (w.templates.some((t) => t.name === name)) name = base + ' ' + i++
+    const name = copyName(w.templates, t.name)
     if (await commit({ type: 'template.save', data: { ...t, name } }, '已复制到我的模板')) {
       setTab('我的模板')
       setQ('')

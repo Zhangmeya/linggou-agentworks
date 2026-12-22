@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { company, inviteCode } from '../domain/constants.ts'
 import type { Task, WorkerInput } from '../domain/model.ts'
@@ -6,10 +6,17 @@ import { money, when } from '../domain/helpers.ts'
 import { go, useRoute, useWorkspace } from './workspace'
 import { Button, Choice, Field, Files, Modal, Panel, Tabs } from './ui'
 import { Brand } from './Shell'
+import { TrialInvite } from './Accounts'
 
 export function Invite({ close, task }: { close: () => void; task?: Task }) {
-  const { w, toast } = useWorkspace()
+  const { w, toast, viewer } = useWorkspace()
   const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(false), 2400)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+  if (viewer.mode === 'trial') return <TrialInvite close={close} task={task} />
   const route = '#/join?code=' + inviteCode + (task ? '&task=' + encodeURIComponent(task.id) : '')
   const link = location.origin + '/' + route
   const desc =
@@ -26,7 +33,6 @@ export function Invite({ close, task }: { close: () => void; task?: Task }) {
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
-      setTimeout(() => setCopied(false), 2400)
     } catch {
       toast('请选中邀请链接后手动复制', true)
     }

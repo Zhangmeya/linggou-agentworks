@@ -163,7 +163,7 @@ export function reply(w: Workspace, question: string): Conversation['messages'][
       money(waiting(w), 2) +
       '，可用余额 ' +
       money(w.balance, 2) +
-      '。以上为本机演示账目。' +
+      '。以上为模拟账目。' +
       pending
         .slice(0, 4)
         .map((t) => '\n' + t.name + (t.archived ? '（已归档）' : ''))

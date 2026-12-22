@@ -23,6 +23,8 @@ export const stamp = (s: string) =>
     minute: '2-digit',
   })
 export const activeTasks = (w: Workspace) => w.tasks.filter((t) => !t.archived && t.state !== '草稿')
+export const assistantEnabled = (w: Workspace) =>
+  ['s0', 's1'].every((id) => w.settings.some((s) => s.id === id && s.enabled))
 export const paid = (w: Workspace) => total(w.payments.map((p) => p.amount))
 // Amounts are denominated in yuan. Convert to fen before multiplying, splitting or summing.
 export const settlement = (task: Pick<TaskInput, 'fee' | 'people'>) =>
@@ -134,7 +136,8 @@ export function validateTask(input: TaskInput, step: number) {
     if (input.location !== '居家办公' && !input.city.trim()) return '请填写工作城市'
   } else if (step === 1) {
     if (!input.roleId) return '请选择任务角色'
-    if (input.people < 1 || !Number.isInteger(input.people)) return '请填写正确的需要人数'
+    if (input.people < 1 || input.people > 100 || !Number.isInteger(input.people))
+      return '需要人数应为 1 至 100 人'
     if (input.fee <= 0) return '单人预算应大于 0 元'
     if (!validMoney(input.fee)) return '单人预算最多保留两位小数，且不能超过 999,999,999 元'
     if (!Number.isInteger(input.duration) || input.duration < 1 || input.duration > 365)

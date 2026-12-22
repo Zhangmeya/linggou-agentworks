@@ -110,7 +110,12 @@ export function Stats({
     <div className="stats">
       {items.map((it) => (
         <button
-          className={'stat' + (typeof it.value === 'string' && it.value.startsWith('¥') ? ' amount-stat' : '')}
+          className={
+            'stat' +
+            (typeof it.value === 'string' && it.value.startsWith('¥')
+              ? ' amount-stat' + (it.value.length >= 13 ? ' wide-amount' : '')
+              : '')
+          }
           key={it.label}
           onClick={it.onClick}
           disabled={!it.onClick}
@@ -265,6 +270,7 @@ export function Modal({
   width = 600,
   danger = false,
   footer,
+  record,
 }: Contents & {
   title: ReactNode
   close: Click
@@ -273,9 +279,12 @@ export function Modal({
   width?: number
   danger?: boolean
   footer?: ReactNode
+  record?: unknown
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const { busy } = useWorkspace()
+  const [original] = useState(() => JSON.stringify(record))
+  const changed = original !== JSON.stringify(record)
   useEffect(() => {
     const d = dialog.current!
     d.showModal()
@@ -283,7 +292,7 @@ export function Modal({
   }, [])
   function onSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!busy) save?.()
+    if (!busy && !changed) save?.()
   }
   return (
     <dialog
@@ -306,12 +315,19 @@ export function Modal({
             <X size={21} />
           </button>
         </header>
-        <div className="modal-body">{children}</div>
+        <div className="modal-body">
+          {children}
+          {changed && (
+            <p className="form-error" role="alert">
+              这条记录已在其他页面更新。请保留需要的内容，关闭后重新打开，核对最新记录。
+            </p>
+          )}
+        </div>
         {footer ??
           (save && (
             <footer className="modal-actions">
               <Button onClick={close}>取消</Button>
-              <Button type="submit" tone={danger ? 'danger' : 'primary'} disabled={busy}>
+              <Button type="submit" tone={danger ? 'danger' : 'primary'} disabled={busy || changed}>
                 {submit}
               </Button>
             </footer>
@@ -335,7 +351,15 @@ export function Confirm({
   )
 }
 export function Badge({ children, color = '', fill = false }: Contents & { color?: string; fill?: boolean }) {
-  return <span className={'badge ' + color + (fill ? ' solid' : '')}>{children}</span>
+  const long = typeof children === 'string' && children.length > 7
+  return (
+    <span
+      className={'badge ' + color + (fill ? ' solid' : '') + (long ? ' long-badge' : '')}
+      title={long ? children : undefined}
+    >
+      {children}
+    </span>
+  )
 }
 export function Group({ value }: { value: string }) {
   if (!value) return <>—</>
@@ -552,7 +576,7 @@ export function Skills({
       </button>
       {open && (
         <div className="multi-options">
-          {items.map((it) => (
+          {[...new Set([...items, ...value])].map((it) => (
             <button
               type="button"
               disabled={value.length >= 10 && !value.includes(it)}
@@ -561,6 +585,7 @@ export function Skills({
               onClick={() => onChange(value.includes(it) ? value.filter((n) => n !== it) : [...value, it])}
             >
               {it}
+              {!items.includes(it) && '（已失效，点击移除）'}
             </button>
           ))}
           <button type="button" onClick={() => setOpen(false)}>

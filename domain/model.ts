@@ -73,7 +73,7 @@ export type MilestoneInput = z.infer<typeof milestoneInput>
 export type Milestone = MilestoneInput & { id: string; done: boolean }
 export type Project = ProjectInput & { id: string; code: string; archived: boolean; milestones: Milestone[] }
 const taskInput = z.object({
-  name: short,
+  name: z.string().trim().max(100, '任务名称最多 100 个字符'),
   mode: z.enum(modes).or(z.literal('')),
   budget: amount,
   priority: z.enum(priorities),
@@ -96,7 +96,14 @@ const taskInput = z.object({
   points: z.array(pointInput).max(50),
 })
 export type TaskInput = z.infer<typeof taskInput>
-export type LogEntry = { at: string; text: string; files?: Attachment[] }
+export type LogEntry = {
+  at: string
+  text: string
+  files?: Attachment[]
+  actor?: string
+  actorId?: string
+  kind?: string
+}
 export type Task = TaskInput & {
   id: string
   code: string
@@ -111,7 +118,7 @@ export type Task = TaskInput & {
   risk: Risk
   created: string
 }
-const workerInput = z.object({ name, bio: short, city: name, role: name, samples: attachments.optional() })
+export const workerInput = z.object({ name, bio: short, city: name, role: name, samples: attachments.optional() })
 export type WorkerInput = z.infer<typeof workerInput>
 export type Worker = WorkerInput & {
   id: string
@@ -121,6 +128,7 @@ export type Worker = WorkerInput & {
   count: number
   avatar: number
   works: string[]
+  joinedOn?: string
   invited: boolean
 }
 export type Notice = {
@@ -133,8 +141,44 @@ export type Notice = {
   kind: '待' | '审' | '新' | '付'
 }
 export type Transaction = { id: string; name: string; taskId: string; amount: number; at: string; person: string }
+export type Credit = { id: string; amount: number; at: string; person: string }
 export type Dispute = { id: string; taskId: string; reason: string; at: string; result: string }
 export type Member = { id: string; name: string; group: string; role: string }
+export type UserRole = '企业管理员' | '项目负责人' | '财务专员' | '零工'
+export type Viewer = {
+  id: string
+  name: string
+  role: UserRole
+  company: string
+  mode: 'trial' | 'demo'
+  username?: string
+}
+export type Account = {
+  id: string
+  role: UserRole
+  name: string
+  username: string
+  disabled: boolean
+  lastLogin: string | null
+}
+export type Invitation = {
+  id: string
+  label: string
+  expires: number
+  scope: string
+  memberId: string
+  taskId: string
+  createdBy: string
+}
+export type InvitePreview = {
+  company: string
+  member?: Pick<Member, 'name' | 'role'>
+  roles: string[]
+  task?: Pick<Task, 'name' | 'id' | 'start' | 'due' | 'desc' | 'requirements' | 'fee' | 'city' | 'location'> & {
+    role: string
+  }
+}
+export type AuditEntry = { id: number; at: string; actor: string; action: string; target: string }
 export type Setting = { id: string; type: 'agent' | 'model' | 'api'; name: string; desc: string; enabled: boolean }
 export type Invoice = { id: string; title: string; txId: string; at: string; state: '草稿' | '已登记' }
 export type Conversation = {
@@ -152,6 +196,7 @@ export type Workspace = {
   skills: string[]
   notices: Notice[]
   payments: Transaction[]
+  credits?: Credit[]
   balance: number
   disputes: Dispute[]
   members: Member[]
@@ -179,6 +224,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('template.save'), id: ref.optional(), data: templateInput }),
   z.object({ type: z.literal('worker.join'), code: name, data: workerInput, taskId: id.optional() }),
   z.object({ type: z.literal('task.apply'), code: name, workerId: id, taskId: id }),
+  z.object({ type: z.literal('worker.profile'), data: workerInput.omit({ name: true }) }),
   z.object({ type: z.literal('notice.read'), id: ref.optional() }),
   z.object({ type: z.literal('dashboard'), value: z.enum(['classic', 'trend']) }),
   z.object({ type: z.literal('chat'), id: ref.optional(), text: note.min(1) }),
@@ -193,8 +239,15 @@ export const commandSchema = z.discriminatedUnion('type', [
     enabled: z.boolean(),
   }),
   z.object({ type: z.literal('invoice.save'), id: ref.optional(), txId: id, title: name, register: z.boolean() }),
+  z.object({ type: z.literal('fund.credit'), amount }),
   z.object({ type: z.literal('dispute.create'), taskId: id, reason: note.min(1) }),
   z.object({ type: z.literal('dispute.resolve'), id, result: note.min(1) }),
 ])
 export type Command = z.infer<typeof commandSchema>
-export type Snapshot = { revision: number; data: Workspace; id?: string }
+export type Snapshot = {
+  revision: number
+  preferencesRevision?: number
+  data: Workspace
+  id?: string
+  viewer: Viewer
+}

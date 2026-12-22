@@ -78,13 +78,13 @@ button:not(:disabled):active,
 .link,
 .btn.text {
   font-weight: 500;
-  color: var(--blue);
+  color: var(--link);
   font-size: 13px;
 }
 .link.danger,
 .red-text,
 .form-error {
-  color: #dc404d;
+  color: #bf303e;
 }
 .link.danger:hover {
   color: #b02132;
@@ -120,6 +120,7 @@ button:not(:disabled):active,
   flex: 1;
 }
 .page-title h1 {
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 .subtitle {
@@ -171,7 +172,7 @@ button:not(:disabled):active,
   white-space: nowrap;
 }
 .more:hover {
-  color: var(--blue);
+  color: var(--link);
 }
 .more svg {
   stroke-width: 1.4;
@@ -245,7 +246,7 @@ button:not(:disabled):active,
   height: 40px;
   padding: 0 12px;
   border-bottom: 1.5px solid transparent;
-  color: #797d86;
+  color: #686f7a;
   white-space: nowrap;
 }
 .tabs button.selected,
@@ -319,7 +320,7 @@ button:not(:disabled):active,
   color: #858a93;
 }
 .field .choice.placeholder select {
-  color: #9a9ea8;
+  color: #686f7a;
 }
 .field .choice {
   min-width: 0;
@@ -370,7 +371,7 @@ button:not(:disabled):active,
   box-shadow: 0 1px 3px #1519240e;
 }
 .view-switch button:hover {
-  color: var(--blue);
+  color: var(--link);
 }
 .field {
   display: flex;
@@ -399,6 +400,27 @@ button:not(:disabled):active,
 .field input[type='date']::-webkit-calendar-picker-indicator {
   cursor: pointer;
   opacity: 0.5;
+}
+@supports selector(input::-webkit-datetime-edit) {
+  .field:has(> input[type='date'][value='']:not(:focus)) {
+    position: relative;
+  }
+  .field:has(> input[type='date'][value='']:not(:focus))::after {
+    content: '请选择日期';
+    position: absolute;
+    left: 13px;
+    bottom: 0;
+    line-height: var(--ctrl);
+    color: #686f7a;
+    font-size: 13px;
+    pointer-events: none;
+  }
+  .field:has(> input[type='date'][value='']:disabled)::after {
+    content: '按任务周期计算';
+  }
+  .field input[type='date'][value='']:not(:focus)::-webkit-datetime-edit {
+    opacity: 0;
+  }
 }
 .field textarea {
   padding-block: 10px;
@@ -518,30 +540,36 @@ body:has(.modal[open]) .main-scroll {
 }
 .badge.blue {
   --badge: #2b87fc;
+  --badge-ink: #146bd9;
 }
 .badge.green {
   --badge: #45b66d;
+  --badge-ink: #187e46;
 }
 .badge.red {
   --badge: #e34852;
+  --badge-ink: #c33841;
 }
 .badge.orange {
   --badge: #f59629;
+  --badge-ink: #a75901;
 }
 .badge.purple {
   --badge: #9178e4;
+  --badge-ink: #7750be;
 }
 .badge.cyan {
   --badge: #34a7bc;
+  --badge-ink: #117889;
 }
 .badge:is(.blue, .green, .red, .orange, .purple, .cyan) {
   background: #fff;
   box-shadow: inset 0 0 0 1px var(--badge);
-  color: color-mix(in srgb, var(--badge) 89%, #040f26);
+  color: var(--badge-ink);
 }
 .badge.solid {
   border-radius: 5px;
-  background: var(--badge, #34415c);
+  background: var(--badge-ink, #34415c);
   color: white;
   font-weight: 500;
   padding: 2px 6px;
@@ -587,7 +615,7 @@ body:has(.modal[open]) .main-scroll {
 .dropzone.drag,
 .dropzone:focus-within {
   background: #f2f7ff;
-  border-color: var(--blue);
+  border-color: var(--link);
 }
 .attachments,
 .attachments span,
@@ -611,7 +639,7 @@ body:has(.modal[open]) .main-scroll {
   border-radius: 8px;
 }
 .attachments a {
-  color: #287fe8;
+  color: #1464c3;
   font-size: 12px;
   gap: 4px;
 }
@@ -668,7 +696,7 @@ body:has(.modal[open]) .main-scroll {
   gap: 8px;
 }
 .checkline input {
-  accent-color: var(--blue);
+  accent-color: var(--link);
 }
 .stat {
   flex-wrap: wrap;
@@ -766,6 +794,24 @@ body:has(.modal[open]) .main-scroll {
 .stat.amount-stat b {
   font-size: clamp(15px, 1.4vw, 21px);
   line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1300px) {
+  .stat.amount-stat:has(.stat-ico):not(.wide-amount) {
+    display: flex;
+    gap: 12px;
+    padding-inline: 18px;
+  }
+  .stat.amount-stat:has(.stat-ico):not(.wide-amount) b {
+    font-size: clamp(17px, 1.32vw, 20px);
+    font-variant-numeric: tabular-nums;
+  }
+  .stat.amount-stat span {
+    flex: none;
+  }
+}
+.stat.amount-stat.wide-amount b {
+  font-size: 16px;
 }
 @media (max-width: 1020px) {
   .stat.amount-stat:has(.stat-ico) {
@@ -808,6 +854,18 @@ body:has(.modal[open]) .main-scroll {
     max-width: 100%;
     gap: 8px;
     flex-wrap: wrap;
+  }
+  .page-title:has(> .go-back):has(> .actions > :nth-child(2)),
+  .page-title:has(> .go-back):has(.page-title-body .badge) {
+    display: grid;
+    grid-template-columns: 35px minmax(0, 1fr);
+    align-items: start;
+  }
+  .page-title:has(> .go-back) > .actions:has(> :nth-child(2)),
+  .page-title:has(.page-title-body .badge) > .actions {
+    grid-column: 2;
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
   .subtitle {
     font-size: 12px;
@@ -896,5 +954,40 @@ body:has(.modal[open]) .main-scroll {
   }
   .tabs {
     gap: 3px;
+  }
+}
+
+.badge.long-badge {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 12px;
+  min-width: 0;
+}
+.page-title .long-heading {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 740px) {
+  .page-title:has(.long-heading) {
+    display: grid;
+    grid-template-columns: 35px minmax(0, 1fr);
+    align-items: start;
+  }
+  .page-title:has(.long-heading) > .actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 400px) {
+  .stats:has(.wide-amount) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page-title:not(:has(.go-back)):has(> .actions > :nth-child(2)) > .actions {
+    width: 100%;
+    justify-content: flex-start;
   }
 }

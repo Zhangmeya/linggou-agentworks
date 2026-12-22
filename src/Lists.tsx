@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import type { ReactNode } from 'react'
 import {
   ChevronLeft,
@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import type { Task, Project } from '../domain/model.ts'
 import { calendarWeek, day, metrics, money, riskFor } from '../domain/helpers.ts'
-import { go, useRoute, useWorkspace } from './workspace'
+import { go, useListRoute, useWorkspace } from './workspace'
 import {
   AddButton,
   Avatar,
@@ -42,11 +42,17 @@ export function Table({
   pageSize?: number
   kind?: string
 }) {
-  const [page, setPage] = useState(0)
+  const [localPage, setLocalPage] = useState(0)
+  const { params, update } = useListRoute()
+  const retain = kind === 'task-table' || kind === 'project-table'
+  const requested = Number(params.get('page'))
+  const page = retain ? (Number.isSafeInteger(requested) && requested > 0 ? requested - 1 : 0) : localPage
+  const setPage = (index: number) =>
+    retain ? update({ page: index ? String(index + 1) : '' }) : setLocalPage(index)
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize))
   const current = Math.min(page, pageCount - 1)
   const signature = rows.map((r) => r.id).join('/')
-  useEffect(() => setPage(0), [signature])
+  useEffect(() => setLocalPage(0), [signature])
   return (
     <>
       <div className={'table-wrap ' + kind}>
@@ -89,11 +95,20 @@ export function Table({
           <button aria-label="上一页" disabled={!current} onClick={() => setPage(current - 1)}>
             <ChevronLeft size={16} />
           </button>
-          {Array.from({ length: pageCount }, (_, i) => (
-            <button className={current === i ? 'on' : ''} key={i} onClick={() => setPage(i)}>
-              {i + 1}
-            </button>
-          ))}
+          {Array.from({ length: pageCount }, (_, i) => i)
+            .filter((i) => !i || i === pageCount - 1 || Math.abs(current - i) < 3)
+            .map((i, j, visible) => (
+              <span className="page-unit" key={i}>
+                {j > 0 && i > visible[j - 1] + 1 && <span>…</span>}
+                <button
+                  className={current === i ? 'on' : ''}
+                  aria-current={current === i ? 'page' : undefined}
+                  onClick={() => setPage(i)}
+                >
+                  {i + 1}
+                </button>
+              </span>
+            ))}
           <button aria-label="下一页" disabled={current === pageCount - 1} onClick={() => setPage(current + 1)}>
             <ChevronRight size={16} />
           </button>
@@ -134,86 +149,148 @@ function column(t: Task) {
 }
 function TaskBoard({ items, archive }: { items: Task[]; archive: (t: Task) => void }) {
   const { w } = useWorkspace()
+  const { routeFor, params, update } = useListRoute()
   const [menu, setMenu] = useState('')
+  const lanes = boardTitles.map((_, i) => items.filter((t) => column(t) === i))
+  const requested = params.get('lane') || ''
+  const selected = /^[0-3]$/.test(requested)
+    ? Number(requested)
+    : Math.max(
+        0,
+        lanes.findIndex((rows) => rows.length > 0),
+      )
+  const swipe = useRef<{ x: number; y: number } | null>(null)
+  const chooseLane = (next: number) => {
+    if (next < 0 || next >= lanes.length || next === selected) return
+    update({ lane: String(next) })
+    setMenu('')
+  }
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu('')
+    }
+    document.addEventListener('keydown', escape)
+    return () => document.removeEventListener('keydown', escape)
+  }, [])
   return (
-    <div className="board">
-      {boardTitles.map((title, index) => {
-        const cards = items.filter((t) => column(t) === index)
-        return (
-          <section className="lane" key={title}>
-            <header>
-              {title}
-              <span>{cards.length}</span>
-            </header>
-            {cards.map((t) => {
-              const project = w.projects.find((p) => p.id === t.projectId)
-              const edit = t.state === '草稿' || t.state === '招募中' || t.state === '进行中'
-              const target = t.state === '草稿' ? '/publish/' + t.id : '/tasks/' + t.id
-              return (
-                <article className="kanban-card" key={t.id}>
-                  <div className="section-head">
-                    <Group value={t.group} />
-                    <button aria-label={t.name + '的操作'} onClick={() => setMenu(menu === t.id ? '' : t.id)}>
-                      <Ellipsis size={19} />
-                    </button>
-                  </div>
-                  {menu === t.id && (
-                    <>
-                      <button className="menu-underlay" aria-label="关闭操作" onClick={() => setMenu('')} />
-                      <div className="card-menu">
-                        <a href={'#' + target}>查看详情</a>
-                        {edit && <a href={'#/publish/' + t.id}>编辑</a>}
-                        <button
-                          onClick={() => {
-                            setMenu('')
-                            archive(t)
-                          }}
-                        >
-                          归档
-                        </button>
-                      </div>
-                    </>
-                  )}
-                  <a href={'#' + target}>
-                    <strong className="clip" title={t.name}>
-                      {t.name || '未命名草稿'}
-                    </strong>
-                    <small className="clip">
-                      {project?.name || '独立任务'} · {t.code}
-                    </small>
-                    <div className="board-progress">
-                      <small>进度</small>
-                      <small>
-                        {t.done}/{t.points.length}
+    <>
+      <div className="board-switch" role="group" aria-label="切换看板列">
+        {boardTitles.map((title, i) => (
+          <button
+            type="button"
+            key={title}
+            onClick={() => chooseLane(i)}
+            onPointerUp={(e) => {
+              // A touch immediately after swiping can finish without a synthetic click.
+              if (e.pointerType !== 'touch' || !e.isPrimary) return
+              const { left, right, top, bottom } = e.currentTarget.getBoundingClientRect()
+              if (e.clientX >= left && e.clientX <= right && e.clientY >= top && e.clientY <= bottom) chooseLane(i)
+            }}
+            aria-pressed={selected === i}
+            aria-label={title + '，' + lanes[i].length + ' 项任务'}
+          >
+            {title}
+            <b>{lanes[i].length}</b>
+          </button>
+        ))}
+      </div>
+      <div
+        className="board"
+        onTouchStart={(event) => {
+          const touch = event.touches[0]
+          swipe.current = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null
+        }}
+        onTouchCancel={() => {
+          swipe.current = null
+        }}
+        onTouchEnd={(event) => {
+          const start = swipe.current
+          swipe.current = null
+          if (!start || event.touches.length || menu || !window.matchMedia('(max-width: 520px)').matches) return
+          const end = event.changedTouches[0]
+          const dx = end.clientX - start.x
+          if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(end.clientY - start.y) * 2)
+            chooseLane(selected + (dx < 0 ? 1 : -1))
+        }}
+      >
+        {boardTitles.map((title, index) => {
+          const cards = lanes[index]
+          return (
+            <section className="lane" key={title} data-selected={selected === index} aria-label={title}>
+              <header>
+                {title}
+                <span>{cards.length}</span>
+              </header>
+              {cards.map((t) => {
+                const project = w.projects.find((p) => p.id === t.projectId)
+                const edit = t.state === '草稿' || t.state === '招募中' || t.state === '进行中'
+                const target = routeFor(t.state === '草稿' ? '/publish/' + t.id : '/tasks/' + t.id)
+                return (
+                  <article className="kanban-card" key={t.id}>
+                    <div className="section-head">
+                      <Group value={t.group} />
+                      <button aria-label={t.name + '的操作'} onClick={() => setMenu(menu === t.id ? '' : t.id)}>
+                        <Ellipsis size={19} />
+                      </button>
+                    </div>
+                    {menu === t.id && (
+                      <>
+                        <button className="menu-underlay" aria-label="关闭操作" onClick={() => setMenu('')} />
+                        <div className="card-menu">
+                          <a href={'#' + target}>查看详情</a>
+                          {edit && <a href={'#' + routeFor('/publish/' + t.id)}>编辑</a>}
+                          <button
+                            onClick={() => {
+                              setMenu('')
+                              archive(t)
+                            }}
+                          >
+                            归档
+                          </button>
+                        </div>
+                      </>
+                    )}
+                    <a href={'#' + target}>
+                      <strong className="clip" title={t.name}>
+                        {t.name || '未命名草稿'}
+                      </strong>
+                      <small className="clip">
+                        {project?.name || '独立任务'} · {t.code}
                       </small>
-                    </div>
-                    <div className="segments">
-                      {(t.points.length ? t.points : [null]).map((_, i) => (
-                        <i className={i < t.done ? 'done' : ''} key={i} />
-                      ))}
-                    </div>
-                    <div className="board-people">
-                      {[...t.assigned, ...t.applicants].slice(0, 4).map((id) => {
-                        const worker = w.workers.find((p) => p.id === id)
-                        return <Avatar index={worker?.avatar} alt={worker?.name} size={22} key={id} />
-                      })}
-                      <small>{t.state}</small>
-                    </div>
-                  </a>
-                </article>
-              )
-            })}
-            {!cards.length && <div className="lane-empty">暂无任务</div>}
-          </section>
-        )
-      })}
-    </div>
+                      <div className="board-progress">
+                        <small>进度</small>
+                        <small>
+                          {t.done}/{t.points.length}
+                        </small>
+                      </div>
+                      <div className="segments">
+                        {(t.points.length ? t.points : [null]).map((_, i) => (
+                          <i className={i < t.done ? 'done' : ''} key={i} />
+                        ))}
+                      </div>
+                      <div className="board-people">
+                        {[...t.assigned, ...t.applicants].slice(0, 4).map((id) => {
+                          const worker = w.workers.find((p) => p.id === id)
+                          return <Avatar index={worker?.avatar} alt={worker?.name} size={22} key={id} />
+                        })}
+                        <small>{t.state}</small>
+                      </div>
+                    </a>
+                  </article>
+                )
+              })}
+              {!cards.length && <div className="lane-empty">暂无任务</div>}
+            </section>
+          )
+        })}
+      </div>
+    </>
   )
 }
 export function TaskList({ project }: { project?: Project }) {
   const { w } = useWorkspace()
-  const { params, href } = useRoute()
-  const [tab, setTab] = useState(params.get('tab') || '全部任务')
+  const { params, update, routeFor } = useListRoute()
+  const tab = params.get('tab') || '全部任务'
   const filter = params.has('late')
     ? '逾期任务'
     : params.has('review')
@@ -221,16 +298,12 @@ export function TaskList({ project }: { project?: Project }) {
       : params.has('week')
         ? '本周待交付'
         : ''
-  const [extra, setExtra] = useState(filter)
+  const extra = filter
   const week = calendarWeek()
-  const [board, setBoard] = useState(false)
-  const [q, setQ] = useState('')
-  const [risk, setRisk] = useState('')
+  const board = params.get('view') === 'board'
+  const q = params.get('q') || ''
+  const risk = params.get('risk') || ''
   const [archive, setArchive] = useState<Task>()
-  useEffect(() => {
-    setTab(params.get('tab') || '全部任务')
-    setExtra(filter)
-  }, [href])
   const all = w.tasks.filter((t) => !t.archived && (!project || t.projectId === project.id))
   const items = all.filter((t) => {
     if (tab !== '全部任务' && t.state !== tab) return false
@@ -242,18 +315,20 @@ export function TaskList({ project }: { project?: Project }) {
   })
   const tabs = ['全部任务', '招募中', '进行中', '验收中', '待付款', '已完成']
   if (all.some((t) => t.state === '草稿')) tabs.push('草稿')
-  const selectTab = (v: string) => {
-    setExtra('')
-    setTab(v)
-    if (!project) go('/tasks' + (v === '全部任务' ? '' : '?tab=' + encodeURIComponent(v)), true)
-  }
+  const selectTab = (v: string) =>
+    update({ tab: v === '全部任务' ? '' : v, late: '', review: '', week: '', lane: '' })
   return (
     <Panel
       className="list-panel"
       title={project ? '关联任务' : '任务列表'}
       extra={
         project && !project.archived && project.status !== '已完成' ? (
-          <Button size="sm" onClick={() => go('/publish?project=' + project.id)}>
+          <Button
+            size="sm"
+            onClick={() =>
+              go('/publish?project=' + project.id + '&from=' + encodeURIComponent(location.hash.slice(1)))
+            }
+          >
             + 新建任务
           </Button>
         ) : null
@@ -262,9 +337,17 @@ export function TaskList({ project }: { project?: Project }) {
       <div className="tools">
         <Tabs tabs={tabs} value={tab} onChange={selectTab} />
         <div className="filters">
-          <SearchBox value={q} onChange={setQ} placeholder="搜索任务标题 / 描述" />
-          <Choice value={risk} onChange={setRisk} placeholder="全部风险" items={['低', '中', '高']} />
-          <SwitchView board={board} onChange={setBoard} />
+          <SearchBox value={q} onChange={(q) => update({ q, lane: '' })} placeholder="搜索任务标题 / 描述" />
+          <Choice
+            value={risk}
+            onChange={(risk) => update({ risk, lane: '' })}
+            placeholder="全部风险"
+            items={['低', '中', '高']}
+          />
+          <SwitchView
+            board={board}
+            onChange={(show) => update({ view: show ? 'board' : '', page: '', lane: '' })}
+          />
         </div>
       </div>
       {extra && (
@@ -284,7 +367,7 @@ export function TaskList({ project }: { project?: Project }) {
           rows={items.map((t) => {
             const name = t.name || '未命名草稿'
             const linked = w.projects.find((p) => p.id === t.projectId)
-            const target = t.state === '草稿' ? '/publish/' + t.id : '/tasks/' + t.id
+            const target = routeFor(t.state === '草稿' ? '/publish/' + t.id : '/tasks/' + t.id)
             const edit = ['草稿', '招募中', '进行中'].includes(t.state)
             const people = t.assigned.map((id) => w.workers.find((worker) => worker.id === id)?.name).join('、')
             return {
@@ -307,7 +390,7 @@ export function TaskList({ project }: { project?: Project }) {
                   {riskFor(t)}
                 </Badge>,
                 <div className="row-actions">
-                  <a className="link" href={edit ? '#/publish/' + t.id : '#' + target}>
+                  <a className="link" href={edit ? '#' + routeFor('/publish/' + t.id) : '#' + target}>
                     {edit ? '编辑' : '详情'}
                   </a>
                   <button className="link" onClick={() => setArchive(t)}>
@@ -324,7 +407,7 @@ export function TaskList({ project }: { project?: Project }) {
   )
 }
 export function TaskCenter() {
-  const { w } = useWorkspace()
+  const { w, viewer } = useWorkspace()
   const m = metrics(w)
   return (
     <>
@@ -357,7 +440,7 @@ export function TaskCenter() {
             label: '托管资金',
             value: money(m.escrow, 2),
             icon: <ShieldCheck size={18} />,
-            onClick: () => go('/finance'),
+            onClick: () => go(viewer.role === '企业管理员' ? '/finance' : '/tasks?tab=待付款'),
           },
         ]}
       />

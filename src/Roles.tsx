@@ -61,7 +61,12 @@ export function RoleForm({
     }
   }
   return (
-    <Modal title={role ? '编辑角色' : '新增角色'} close={close} save={save}>
+    <Modal
+      title={role ? '编辑角色' : '新增角色'}
+      close={close}
+      save={save}
+      record={w.roles.find((r) => r.id === role?.id)}
+    >
       <Field label="角色名称" required>
         <input
           required
@@ -145,6 +150,7 @@ export function Roles() {
           <SearchBox value={q} onChange={setQ} placeholder="搜索角色名称" />
         </div>
         <Table
+          kind="role-table"
           headers={['角色头像', '角色名称', '角色描述', '角色分类', '技能标签', '操作']}
           rows={items.map((role) => ({
             id: role.id,

@@ -7,13 +7,13 @@
 }
 @font-face {
   font-family: Barlow;
-  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-500-normal.woff2') format('woff2');
+  src: url('@fontsource/barlow/files/barlow-latin-500-normal.woff2') format('woff2');
   font-weight: 500;
   font-display: swap;
 }
 @font-face {
   font-family: Barlow;
-  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-600-normal.woff2') format('woff2');
+  src: url('@fontsource/barlow/files/barlow-latin-600-normal.woff2') format('woff2');
   font-weight: 600;
   font-display: swap;
 }
@@ -24,10 +24,11 @@
   background: #f2f4f6;
   -webkit-font-smoothing: antialiased;
   --ink: #1b1e24;
-  --dim: #727780;
-  --muted: #8c919a;
+  --dim: #626a75;
+  --muted: #626a75;
   --line: #e7e9ed;
   --blue: #2682fa;
+  --link: #146acc;
   --side: 240px;
   --gap: 20px;
   --outer: 40px;
@@ -97,7 +98,7 @@ textarea {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #989ea8;
+  color: #626a75;
 }
 strong,
 b,
@@ -105,7 +106,8 @@ h1,
 h2,
 h3,
 h4 {
-  font-weight: 600;
+  font-weight: 500;
+  -webkit-text-stroke: 0.18px;
 }
 h1,
 h2,
@@ -202,8 +204,13 @@ hr {
     radial-gradient(ellipse 77% 98% at 20% 115%, #d4ddfc, transparent 72%),
     linear-gradient(138deg, #e9edf7, #ecf0f3 62%, #e8edf5);
 }
+@media (min-width: 1121px) {
+  .shell.trend-bg {
+    --outer: 24px;
+  }
+}
 .shell.trend-bg {
-  background: radial-gradient(ellipse 76% 48% at 48% 0, #dce7ff, transparent 86%), #f3f7fd;
+  background: radial-gradient(ellipse 61% 32% at 64% -4%, #dce8ff, transparent 88%), #f3f6fa;
 }
 .sidebar {
   background: #ffffff99;
@@ -245,7 +252,7 @@ hr {
 }
 .brand small {
   font-size: 10px;
-  color: #8b8e96;
+  color: #626a75;
   display: block;
   margin-top: 2px;
   letter-spacing: 0.01em;
@@ -363,7 +370,7 @@ hr {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #70757c;
+  color: #626a75;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -459,11 +466,30 @@ hr {
   left: 16px;
   right: auto;
 }
+.profile > span:last-child {
+  min-width: 0;
+}
+.profile strong,
+.profile small,
+.company span {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.company {
+  max-width: min(42vw, 510px);
+}
+.company svg {
+  flex: none;
+}
 .user-menu > strong,
 .user-menu > small,
 .menu-label {
   display: block;
   margin: 4px 8px;
+  overflow-wrap: anywhere;
 }
 .menu-label {
   font-size: 12px;
@@ -539,7 +565,7 @@ hr {
     padding-left: 16px;
   }
 }
-@media (max-height: 835px) and (min-width: 901px) {
+@media (max-height: 835px) and (min-width: 981px) and (max-width: 1350px) {
   .profile {
     min-height: 56px;
     margin-top: 6px;
@@ -691,7 +717,20 @@ hr {
     padding-bottom: 28px;
   }
 }
-@media (min-width: 901px) and (max-height: 1010px) {
+@media (min-width: 1351px) {
+  .sidebar nav {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+    padding-right: 14px;
+  }
+  .sidebar nav:is(:hover, :focus-within) {
+    scrollbar-color: #c5ccd9 transparent;
+  }
+  .nav-group {
+    max-width: 199px;
+  }
+}
+@media (min-width: 981px) and (max-width: 1350px) and (max-height: 1010px) {
   .sidebar nav {
     padding-bottom: 2px;
     scrollbar-width: thin;
@@ -717,7 +756,7 @@ hr {
     height: clamp(28px, calc((100dvh - 304px) / 16), 40px);
   }
 }
-@media (min-width: 901px) and (max-height: 760px) {
+@media (min-width: 981px) and (max-height: 760px) {
   .brand-row {
     padding-block: 9px;
   }
