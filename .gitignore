@@ -1,0 +1,10 @@
+node_modules/
+dist/
+runtime/
+.data/
+.local/
+test-results/
+*.tsbuildinfo
+*.log
+.env*
+!.env.example

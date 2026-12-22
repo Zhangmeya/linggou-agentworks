@@ -1,0 +1,194 @@
+.owner-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.owner-select .choice {
+  flex: 1;
+}
+.owner-select .initial,
+.owner-select .badge {
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  pointer-events: none;
+}
+.owner-select select {
+  padding-left: 52px;
+}
+.owner-select.has-group .choice select {
+  color: transparent;
+}
+.owner-select .choice:has([value='']:checked) select {
+  padding-left: 12px;
+}
+.place-pick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.project-name {
+  display: block;
+  max-width: 274px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.project-amounts {
+  display: flex;
+  align-items: center;
+  gap: 6px 26px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.project-figures b,
+.project-amounts small {
+  overflow-wrap: anywhere;
+}
+.project-kanban strong,
+.project-kanban small {
+  display: block;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.project-kanban .progress-bar {
+  background: #edf0f6;
+  margin-top: 12px;
+  height: 5px;
+}
+.project-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+.project-summary .panel {
+  flex: 1;
+}
+.project-figures {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 8px 8px 8px 0;
+  flex-wrap: wrap;
+}
+.project-figures > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 24%;
+}
+.overview-icon {
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+}
+.overview-icon.warning {
+  background: linear-gradient(135deg, #ff575d, #ffb5b8);
+}
+.project-figures small,
+.project-figures b {
+  display: block;
+  color: var(--ink);
+}
+.project-figures b {
+  font-size: 20px;
+  letter-spacing: -0.025em;
+}
+.milestone {
+  padding: 16px 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.milestone > i {
+  width: 13px;
+  height: 13px;
+  border: 3px solid #d4d6d9;
+  border-radius: 50%;
+  flex: none;
+}
+.milestone.complete > i {
+  border-color: #4aba7e;
+}
+.milestone > div:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.milestone time {
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: 12px;
+  display: inline-block;
+}
+.milestone small {
+  display: block;
+  margin-top: 5px;
+}
+.milestone .row-actions {
+  gap: 6px;
+}
+.milestone .btn {
+  padding-inline: 13px;
+}
+.milestone .completed {
+  color: #34aa66;
+  border: 0;
+}
+.milestone .completed:hover {
+  background: #f0fcf4;
+}
+.project-detail + .modal {
+  max-height: 93dvh;
+}
+@media (max-width: 1220px) {
+  .project-figures b {
+    font-size: 16px;
+  }
+  .project-figures .overview-icon {
+    width: 29px;
+    height: 29px;
+  }
+  .project-figures > div {
+    gap: 6px;
+  }
+  .milestone {
+    gap: 8px;
+  }
+  .milestone time {
+    display: block;
+    margin: 3px 0 0;
+  }
+}
+@media (max-width: 1000px) {
+  .project-figures .overview-icon {
+    display: none;
+  }
+  .project-figures {
+    gap: 8px;
+    padding-right: 0;
+  }
+}
+@media (max-width: 800px) {
+  .project-figures .overview-icon {
+    display: grid;
+  }
+}
+@media (max-width: 570px) {
+  .project-figures .overview-icon {
+    display: none;
+  }
+  .project-figures b {
+    font-size: 15px;
+  }
+  .milestone .btn {
+    min-height: 27px;
+    padding-inline: 9px;
+  }
+  .project-detail > .panel {
+    padding: 14px;
+  }
+}

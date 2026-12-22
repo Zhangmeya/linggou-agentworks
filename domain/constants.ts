@@ -1,0 +1,10 @@
+export const company = '北京优锘科技股份有限公司'
+export const admin = '栾志强'
+export const inviteCode = 'AW-DEMO-001'
+export const taskStates = ['草稿', '招募中', '进行中', '验收中', '待付款', '已完成'] as const
+export const projectStates = ['规划中', '进行中', '已暂停', '已完成'] as const
+export const categories = ['设计', '开发', '测试', '产品', '项目管理', '实施', '视频', '文案', '其他'] as const
+export const priorities = ['高', '中', '低'] as const
+export const modes = ['人天', '固定总价', '按件计费'] as const
+export const stations = ['居家办公', '现场办公', '混合办公'] as const
+export const pointTypes = ['进度确认', '交付审核', '最终验收'] as const
