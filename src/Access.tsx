@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowRight, ArrowUpRight, KeyRound, LockKeyhole, RefreshCw } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, KeyRound, LockKeyhole, RefreshCw, Info } from 'lucide-react'
 import type { InvitePreview, Viewer } from '../domain/model.ts'
 import { money, when } from '../domain/helpers.ts'
-import { authenticate, clearForms, observeSession, request, session, signOut } from './client'
+import { authenticate, offlineInfo, clearForms, observeSession, request, session, signOut } from './client'
 import { Button, Choice, Field, Panel } from './ui'
+import { OfflineSetup } from './OfflineSetup'
+import { intranetMode } from './client'
 import { Brand } from './Shell'
 import { go, useRoute, WorkspaceProvider } from './workspace'
 
@@ -47,6 +49,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
         )}
       </div>
     )
+  if (identity.offline?.setup) return <OfflineSetup other={identity.offline.other} />
   if (identity.mode === 'trial' && (!identity.viewer || path === '/join'))
     return (
       <Entry
@@ -65,6 +68,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
 
 function Entry({ company, viewer, initialCode }: { company: string; viewer?: Viewer; initialCode: string }) {
   const { path } = useRoute()
+  const offline = offlineInfo()
   const [code, setCode] = useState(initialCode)
   const [preview, setPreview] = useState<InvitePreview>()
   const [page, setPage] = useState<'login' | 'check' | 'signup'>(
@@ -338,8 +342,13 @@ function Entry({ company, viewer, initialCode }: { company: string; viewer?: Vie
           </form>
         </Panel>
         <small className="access-note">
-          <LockKeyhole size={13} />
-          企业内测 · 仅限受邀人员使用
+          {intranetMode() ? <Info size={14} /> : <LockKeyhole size={13} />}
+          {intranetMode()
+            ? '内网试用 · 连接未加密，请使用测试专用密码'
+            : offline
+              ? '本机离线版 · 数据保存在本机'
+              : '企业内测 · 仅限受邀人员使用'}
+          {offline && page === 'login' && !preview && <a href={offline.other}>进入体验样例</a>}
         </small>
       </div>
     </main>

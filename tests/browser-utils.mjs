@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import assert from 'node:assert/strict'
 import { service, tmp, output, owner, manage } from './runtime-utils.mjs'
+import { offlineService } from './offline-utils.mjs'
 
 export const btn = (scope, name) => scope.getByRole('button', { name, exact: typeof name === 'string' })
 export const field = (p, name) =>
@@ -19,11 +20,24 @@ export async function runBrowser(title, execute, mode = 'demo', samples = false)
   const engine = process.env.AW_ENGINE || 'chromium'
   const launcher = { chromium, edge: chromium, firefox, webkit }[engine]
   assert.ok(launcher, '浏览器类型无效')
-  const files = resolve('test-results', engine === 'chromium' ? 'visual' : 'visual-' + engine, title)
+  const offline = process.env.AW_TEST_OFFLINE === '1'
+  const intranet = process.env.AW_TEST_LAN === '1'
+  assert.ok(!intranet || (!offline && mode === 'trial'), '内网测试仅适用于独立内测版')
+  const files = resolve(
+    'test-results',
+    intranet
+      ? 'intranet-' + engine
+      : offline
+        ? 'offline-' + engine
+        : engine === 'chromium'
+          ? 'visual'
+          : 'visual-' + engine,
+    title,
+  )
   mkdirSync(files, { recursive: true })
-  const folder = tmp('pw-data-')
+  const folder = tmp(offline ? '离线 浏览器测试-' : 'pw-data-')
   const admin = owner()
-  if (mode === 'trial')
+  if (mode === 'trial' && !offline)
     await manage(
       output,
       folder,
@@ -39,7 +53,13 @@ export async function runBrowser(title, execute, mode = 'demo', samples = false)
       ],
       admin.password,
     )
-  const { base, stop, ready } = await service(output, folder, mode)
+  const active = intranet
+    ? await (await import('./intranet-utils.mjs')).intranetFixture(output, folder)
+    : offline
+      ? await offlineService(folder)
+      : await service(output, folder, mode)
+  const { stop, ready, sample } = active
+  const base = offline && mode === 'demo' ? sample : active.base
   let browser
   const issues = []
   const screens = []
@@ -48,6 +68,7 @@ export async function runBrowser(title, execute, mode = 'demo', samples = false)
   try {
     browser = await launcher.launch({
       headless: true,
+      proxy: active.proxy,
       channel: engine === 'edge' ? 'msedge' : undefined,
       executablePath: engine === 'chromium' ? process.env.AW_BROWSER || undefined : undefined,
     })
@@ -62,7 +83,8 @@ export async function runBrowser(title, execute, mode = 'demo', samples = false)
         ...options,
       })
       await context.route('**/*', (route) => {
-        if (new URL(route.request().url()).origin === base) return route.continue()
+        const origin = new URL(route.request().url()).origin
+        if (origin === base || (offline && (origin === sample || origin === active.base))) return route.continue()
         issues.push('试图访问站外内容')
         return route.abort()
       })
@@ -125,7 +147,11 @@ export async function runBrowser(title, execute, mode = 'demo', samples = false)
         ],
       })
     }
-    await execute({ base, page, capture, admin, files, browser })
+    if (offline && mode === 'trial') {
+      const { provisionOffline } = await import('./offline-setup.mjs')
+      await provisionOffline({ base, sample, admin, page, capture, folder })
+    }
+    await execute({ base, page, capture, admin, files, browser, intranet })
     if (audit) writeFileSync(join(files, 'audit.json'), JSON.stringify(accessibility, null, 2))
     const summary = { version: ready.version, browser: browser.version(), screens, issues }
     writeFileSync(join(files, 'check.json'), JSON.stringify(summary, null, 2))

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, RefreshCw, UserRoundPlus } from 'lucide-react'
 import type { Account, AuditEntry, Invitation, Member, Task } from '../domain/model.ts'
 import { money, stamp } from '../domain/helpers.ts'
-import { request, authenticate } from './client'
+import { intranetMode, offlineInfo, request, authenticate } from './client'
 import { go, useWorkspace } from './workspace'
 import { Badge, Button, Confirm, Empty, Field, Modal, PageTitle, Panel, SearchBox, Tabs } from './ui'
 import { Table } from './Lists'
@@ -151,11 +151,30 @@ export function TrialInvite({ close, task, member }: { close: () => void; task?:
       : task
         ? '邀请你报名「' + task.name + '」，单人预算 ' + money(task.fee, 2) + '。'
         : '邀请你加入企业零工库，参与任务协作。') +
-    '\n此链接限一人使用，72 小时内有效。\n' +
+    (offlineInfo()
+      ? '\n仅限这台电脑使用。请在本机其他浏览器或隐私窗口打开，72 小时内有效。\n'
+      : '\n此链接限一人使用，72 小时内有效。\n') +
     url
   async function copy(value: string) {
     try {
-      await navigator.clipboard.writeText(value)
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value)
+      else {
+        const field = document.createElement('textarea')
+        const active = document.activeElement
+        field.value = value
+        field.readOnly = true
+        field.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0'
+        const scope = active?.closest('dialog[open]') || document.querySelector('dialog[open]') || document.body
+        scope.appendChild(field)
+        try {
+          field.focus({ preventScroll: true })
+          field.select()
+          if (!document.execCommand('copy')) throw Error('复制不可用')
+        } finally {
+          field.remove()
+          if (active instanceof HTMLElement) active.focus({ preventScroll: true })
+        }
+      }
       setCopied(true)
     } catch {
       toast('请选中上方邀请链接手动复制', true)
@@ -200,7 +219,13 @@ export function TrialInvite({ close, task, member }: { close: () => void; task?:
         <small>正在生成邀请…</small>
       )}
       {location.protocol === 'http:' && (
-        <small>当前为回环地址，链接仅能在本机使用。跨设备内测需配置 HTTPS 入口。</small>
+        <small>
+          {intranetMode()
+            ? '请将链接单独发送给受邀人，在公司内网打开并设置测试专用密码。'
+            : offlineInfo()
+              ? '仅限本机使用。请在另一浏览器或隐私窗口打开邀请链接，或输入邀请码。'
+              : '当前为回环地址，链接仅能在本机使用。跨设备内测需配置 HTTPS 入口。'}
+        </small>
       )}
       <div className="spread">
         <button className="link" type="button" onClick={() => setRecords(!records)}>

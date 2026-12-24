@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import type { Attachment, Role } from '../domain/model.ts'
 import { go, upload, useWorkspace } from './workspace'
+import { expireSession } from './client'
 
 type Contents = { children: ReactNode }
 type Click = () => void
@@ -461,15 +462,66 @@ export function Avatar({
 export function RoleAvatar({ role, size = 40 }: { role?: Role; size?: number }) {
   return <Avatar index={role?.avatar} image={role?.image} size={size} alt={role?.name} />
 }
+function AttachmentLink({ file }: { file: Attachment }) {
+  const { toast } = useWorkspace()
+  const [busy, setBusy] = useState(false)
+  const href = '/api/files/' + encodeURIComponent(file.id)
+  async function download() {
+    if (busy) return
+    setBusy(true)
+    try {
+      const response = await fetch(href, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        redirect: 'error',
+        signal: AbortSignal.timeout(120000),
+      })
+      if (response.status === 401) return expireSession()
+      if (!response.ok) {
+        const failure = (await response.json().catch(() => null)) as { error?: string } | null
+        toast(failure?.error || '暂时无法下载附件，请稍后再试', true)
+        return
+      }
+      const body = await response.blob()
+      if (body.size !== file.size || body.type !== 'application/octet-stream') {
+        toast('附件内容不完整，请重新下载', true)
+        return
+      }
+      const link = document.createElement('a')
+      link.download = file.name
+      link.href = URL.createObjectURL(body)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+    } catch {
+      toast('下载中断，请检查网络后重试', true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <a
+      href={href}
+      download={file.name}
+      aria-busy={busy}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        void download()
+      }}
+    >
+      <Paperclip size={13} />
+      {busy ? '正在下载…' : file.name}
+    </a>
+  )
+}
 export function AttachmentList({ value, remove }: { value: Attachment[]; remove?: (id: string) => void }) {
   return (
     <div className="attachments">
       {value.map((file) => (
         <span key={file.id}>
-          <a href={'/api/files/' + file.id} download={file.name}>
-            <Paperclip size={13} />
-            {file.name}
-          </a>
+          <AttachmentLink file={file} />
           {remove && (
             <button type="button" aria-label={'移除 ' + file.name} onClick={() => remove(file.id)}>
               <X size={14} />

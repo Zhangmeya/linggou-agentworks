@@ -2,6 +2,8 @@ import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { makeServer } from './http.mjs'
+import { serverListener } from './listener.mjs'
+import { intranetListener } from './intranet.mjs'
 
 export function start(trial = false) {
   const root = fileURLToPath(new URL('../', import.meta.url))
@@ -20,14 +22,23 @@ export function start(trial = false) {
     }
   }
   const origin = trial ? process.env.AGENTWORKS_ORIGIN || '' : ''
+  const listener = serverListener(trial, origin)
+  const lan = intranetListener(origin, listener.httpsServer)
+  if (lan && lan.port === port) throw Error('内网端口需与 HTTPS 监听端口不同')
   const server = makeServer({
     folder,
     dist: resolve(root, 'dist'),
     trial,
     origin,
+    httpsServer: listener.httpsServer,
+    lan,
     dev: !trial && process.argv.includes('--dev'),
   })
-  server.on('error', async (err) => {
+  const shutdown = () => {
+    if (server.listening) server.close()
+    if (lan?.server.listening) lan.server.close()
+  }
+  const fail = async (err) => {
     if (err.code === 'EADDRINUSE') {
       if (!trial)
         try {
@@ -42,8 +53,11 @@ export function start(trial = false) {
       console.error('端口被占用，请将 AGENTWORKS_PORT 改为其他可用端口再启动。')
     } else console.error(err)
     process.exitCode = 1
-  })
-  server.listen(port, '127.0.0.1', () => {
+    shutdown()
+  }
+  server.on('error', fail)
+  if (lan) lan.server.on('error', fail)
+  server.listen(port, listener.host, () => {
     console.log(
       '灵构智能 · AgentWorks ' +
         (trial ? '内测版 ' : '本机演示 ') +
@@ -53,7 +67,8 @@ export function start(trial = false) {
         '\n按 Ctrl+C 停止服务。',
     )
     if (!origin) openPage()
+    if (lan) lan.server.listen(lan.port, listener.host, () => console.log('内网测试入口  ' + lan.origin))
   })
-  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close())
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, shutdown)
   return server
 }

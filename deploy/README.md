@@ -61,6 +61,26 @@ sudo nginx -t && sudo systemctl reload nginx
 
 健康与就绪接口应返回 `ok=true`、`mode=trial` 和本版版本号。配置外部地址后，回环地址只用于健康和就绪检查。业务访问请使用配置好的 HTTPS 域名。服务拒绝启动时，可执行 `sudo journalctl -u agentworks -n 80 --no-pager` 查看日志，核对端口占用、目录权限、环境与代理配置。
 
+### 在独立内网地址上直接提供 HTTPS
+
+有专用证书时，内测服务也能直接处理 HTTPS。此时不需要额外的反向代理。将下列示例中的地址改为实际地址。证书须包含网址对应的 IP 或域名，私钥单独存放并限定读取权限。证书、私钥、访问地址、监听地址需同时设置。服务在证书过期或名称错误时拒绝启动。
+
+```sh
+export AGENTWORKS_ORIGIN=https://10.0.0.10:8443
+export AGENTWORKS_BIND=10.0.0.10
+export AGENTWORKS_PORT=8443
+export AGENTWORKS_TLS_CERT=/etc/agentworks/tls/server.crt
+export AGENTWORKS_TLS_KEY=/etc/agentworks/tls/server.key
+export AGENTWORKS_DATA=/var/lib/agentworks
+sh agentworks.sh start
+```
+
+容器内可监听 `0.0.0.0` 并仅映射到指定内网接口。外部网址填写浏览器实际使用的 HTTPS 地址及非默认端口。使用 Nginx 反向代理时请移除 `AGENTWORKS_BIND`、`AGENTWORKS_TLS_CERT`、`AGENTWORKS_TLS_KEY`，应用会回到本机回环地址。
+
+### 可选内网试用入口
+
+默认关闭。确需在未配置信任证书的受控内网试用时，可在上述 HTTPS 直连配置以外设置 `AGENTWORKS_LAN_ORIGIN=http://10.0.0.10` 与 `AGENTWORKS_LAN_PORT=8080`。这个示例要求容器的 8080 端口映射到该内网 IP 的 80 端口。两个入口的主机须是同一个私有 IPv4 地址，登录会话分开，业务数据及邀请共用。该 HTTP 入口仅接受私网客户端，传输未加密，请仅使用测试专用账号和非敏感资料，避免通过反向代理转发给外网。移除这两项和对应端口映射后，仍可使用 HTTPS。
+
 ## 四、内测验收
 
 - 管理员进入「成员与权限」创建项目负责人和财务专员，到「账号管理」给成员分别生成一次性邀请。通过企业认可的渠道单独发送。成员在 72 小时内设置登录账号和密码，邀请只使用一次。

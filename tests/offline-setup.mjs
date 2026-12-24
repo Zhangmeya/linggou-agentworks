@@ -1,0 +1,48 @@
+import { expect } from '@playwright/test'
+import { existsSync } from 'node:fs'
+import { resolve, dirname } from 'node:path'
+import assert from 'node:assert/strict'
+import { btn, field } from './browser-utils.mjs'
+
+export async function provisionOffline({ base, sample, admin, page, capture, folder }) {
+  const p = await page(1440, 900)
+  await p.goto(base + '/')
+  await expect(p.getByRole('heading', { name: '开通本机工作区' })).toBeVisible()
+  await capture(p, '00-setup')
+  await p.setViewportSize({ width: 375, height: 840 })
+  await capture(p, '00-setup-mobile')
+  await p.setViewportSize({ width: 1440, height: 900 })
+  await p.getByRole('link', { name: /进入体验样例/ }).click()
+  await expect(p.locator('.home-metrics')).toBeVisible()
+  assert.equal(new URL(p.url()).origin, sample)
+  await expect(p.locator('.home-metrics')).toContainText('35')
+  await capture(p, '00-sample')
+  await p.getByRole('link', { name: '返回本机工作区' }).click()
+  await expect(p.getByRole('heading', { name: '开通本机工作区' })).toBeVisible()
+  await field(p, '企业名称').fill(admin.company)
+  await field(p, '管理员姓名').fill(admin.name)
+  await field(p, '管理员密码').fill(admin.password)
+  await field(p, '确认密码').fill(admin.password + 'x')
+  const submit = () => btn(p, '创建并进入工作区').click()
+  await submit()
+  await expect(p.getByRole('alert')).toContainText('两次输入的密码不同')
+  await field(p, '确认密码').fill(admin.password)
+  await submit()
+  await expect(p.locator('.home-metrics')).toBeVisible({ timeout: 15000 })
+  await expect(p.locator('.home-metrics')).not.toContainText('35')
+  await expect(btn(p, '邀请同事')).toBeVisible()
+  await capture(p, '00-empty')
+  await p.locator('.profile').click()
+  await btn(p, '备份工作区').click()
+  const dlg = p.getByRole('dialog', { name: '工作区已备份' })
+  await expect(dlg).toContainText('0 个附件')
+  const backup = await dlg.locator('.offline-path').innerText()
+  assert.equal(dirname(backup), resolve(folder, 'backups'))
+  assert.equal(existsSync(backup), true)
+  await btn(dlg, '关闭').last().click()
+  await p.locator('.profile').click()
+  await btn(p, '退出登录').click()
+  await expect(p.getByRole('link', { name: '进入体验样例' })).toHaveAttribute('href', sample)
+  await p.context().close()
+  console.log('通过 离线开通、样例隔离、密码校验、空白工作区和界面备份')
+}

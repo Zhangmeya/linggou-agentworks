@@ -1,6 +1,6 @@
 import { build } from 'esbuild'
 import { JSDOM } from 'jsdom'
-import { once } from 'node:events'
+import { bindBrowser } from '../server/loopback.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -32,8 +32,7 @@ async function appModule() {
 }
 export async function demo(ctx) {
   const server = makeServer({ folder: directory('view-'), dist: resolve('dist') })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
+  await bindBrowser(server)
   ctx.after(() => new Promise((done) => server.close(done)))
   return { base: 'http://127.0.0.1:' + server.address().port }
 }

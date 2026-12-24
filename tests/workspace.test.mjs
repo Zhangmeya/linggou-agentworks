@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { bindBrowser } from '../server/loopback.mjs'
 import { mkdtempSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { makeServer } from '../server/http.mjs'
@@ -90,8 +91,7 @@ test('本机服务持久化、并发版本保护及附件往返', async (ctx) =>
   let server, base
   async function start() {
     server = makeServer({ folder, dist: resolve('dist') })
-    server.listen(0, '127.0.0.1')
-    await once(server, 'listening')
+    await bindBrowser(server)
     base = 'http://127.0.0.1:' + server.address().port
   }
   async function stop() {

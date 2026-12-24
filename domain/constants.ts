@@ -1,4 +1,4 @@
-export const version = '0.2.0'
+export const version = '0.3.2'
 export const company = '北京优锘科技股份有限公司'
 export const admin = '栾志强'
 export const inviteCode = 'AW-DEMO-001'

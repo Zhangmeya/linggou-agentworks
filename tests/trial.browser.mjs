@@ -54,7 +54,7 @@ async function download(p, filename, content) {
 
 await runBrowser(
   'trial',
-  async ({ base, page, capture, admin }) => {
+  async ({ base, page, capture, admin, intranet }) => {
     const manager = { ...owner(), username: 'manager.qa', name: '苏明', role: '项目负责人' }
     const cashier = { ...owner(), username: 'finance.qa', name: '方敏', role: '财务专员' }
     const creator = { ...owner(), username: 'worker.qa', name: '徐晓', role: '零工' }
@@ -65,6 +65,10 @@ await runBrowser(
     const scratch = await page(360, 780)
     const go = (p, path, selector) => visit(p, base, path, selector)
     await go(a, '/members', '.access-panel')
+    if (intranet) {
+      await expect(a.locator('.access')).toContainText('内网试用')
+      assert.equal(await a.evaluate(() => window.isSecureContext), false)
+    }
     await capture(a, '01-login')
     await go(scratch, '/', '.access-panel')
     await capture(scratch, '01-login-mobile')
@@ -72,6 +76,11 @@ await runBrowser(
     await expect(a.getByRole('alert')).toContainText('账号或密码错误')
     await credentials(a, admin)
     await expect(a.locator('.page-title')).toContainText('成员与权限')
+    if (intranet) {
+      const tokens = (await a.context().cookies()).filter((c) => c.name === 'aw_intranet')
+      assert.equal(tokens.length, 1)
+      assert.ok(tokens[0].httpOnly && tokens[0].sameSite === 'Strict' && !tokens[0].secure)
+    }
     for (const account of [manager, cashier]) {
       await click(a, '新增成员')
       await field(a, '姓名').fill(account.name)
@@ -80,6 +89,13 @@ await runBrowser(
       await expect(a.locator('tbody')).toContainText(account.name)
     }
     await capture(a, '02-members')
+    const fresh = a.locator('tr').filter({ hasText: manager.name })
+    await click(fresh, '生成邀请')
+    const first = await invitation(a)
+    await confirm(a, '关闭')
+    await scratch.goto(first)
+    await expect(scratch.locator('.join-brief')).toContainText(manager.name)
+    console.log('通过 成员列表直接生成一次性邀请并核对角色')
     await go(a, '/accounts', 'tbody')
     await capture(a, '03-accounts')
     for (const [account, p] of [

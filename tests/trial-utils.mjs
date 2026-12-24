@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync, mkdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
-import { once } from 'node:events'
+import { bindBrowser } from '../server/loopback.mjs'
 import { makeServer } from '../server/http.mjs'
 import { initTrial } from '../server/auth.mjs'
 export const user = (name) => ({ username: name, password: randomBytes(24).toString('hex') })
@@ -20,8 +20,7 @@ export async function fixture(ctx, samples = true, origin = '') {
 }
 export async function launch(ctx, folder, origin = '') {
   const server = makeServer({ folder, dist: resolve('dist'), trial: true, origin })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
+  await bindBrowser(server)
   ctx.after(() => new Promise((r) => server.close(r)))
   const base = 'http://127.0.0.1:' + server.address().port
   return { base, client: () => client(base, origin) }

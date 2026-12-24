@@ -1,7 +1,28 @@
 import type { Viewer } from '../domain/model.ts'
 
-type Session = { mode: 'trial' | 'demo'; company: string; viewer?: Viewer; csrf?: string }
+type Offline = { other: string; setup: boolean }
+type Session = {
+  offline?: Offline
+  intranet?: boolean
+  mode: 'trial' | 'demo'
+  company: string
+  viewer?: Viewer
+  csrf?: string
+}
 let current: Session | undefined
+export const intranetMode = () => current?.intranet === true
+export function newRequestId() {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  // getRandomValues is available on a private network HTTP page as well.
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 15) | 64
+  bytes[8] = (bytes[8] & 63) | 128
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+}
+export function offlineInfo() {
+  return current?.offline && { ...current.offline, sample: current.mode === 'demo' }
+}
 export class RequestError extends Error {
   status: number
   constructor(status: number, message: string) {
@@ -85,7 +106,11 @@ export function broadcast(event = 'updated') {
   }
   expireSession()
 }
-export async function authenticate(action: 'login' | 'register' | 'password', body: object, keepLink = false) {
+export async function authenticate(
+  action: 'login' | 'register' | 'password' | 'offline/setup',
+  body: object,
+  keepLink = false,
+) {
   await request(action, body, { auth: true })
   if (!keepLink && action !== 'password') history.replaceState(null, '', '#/')
   broadcast()

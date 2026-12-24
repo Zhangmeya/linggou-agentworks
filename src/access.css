@@ -197,3 +197,227 @@
     justify-self: end;
   }
 }
+
+.access-panel header p,
+.access-link,
+.access-panel .field .label {
+  font-size: 14px;
+}
+.access-panel .field input,
+.access-panel .btn {
+  font-size: 16px;
+}
+.access-note {
+  flex-wrap: wrap;
+  color: var(--dim);
+  text-align: center;
+}
+.access-note a {
+  color: var(--link);
+  padding: 4px;
+}
+.offline-start {
+  background:
+    radial-gradient(ellipse at 0 100%, #bdcbff97, transparent 62%),
+    radial-gradient(ellipse at 93% 10%, #caebff8f, transparent 58%),
+    linear-gradient(125deg, #f7fbff, #edf1fa 57%, #e4eaf6);
+  padding: 40px 32px;
+}
+.offline-container {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(400px, 460px);
+  align-items: center;
+  gap: clamp(38px, 8vw, 130px);
+  width: min(100%, 1030px);
+}
+.offline-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(42px, 8vh, 86px);
+}
+.offline-intro .brand img {
+  width: 50px;
+  height: 50px;
+}
+.offline-intro .brand strong {
+  font-size: 23px;
+}
+.offline-intro .brand small {
+  font-size: 12px;
+}
+.offline-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #245dba;
+  font-size: 13px;
+  border-radius: 24px;
+  background: #fff9;
+  border: 1px solid #fff;
+  padding: 6px 12px;
+}
+.offline-copy h2 {
+  line-height: 1.28;
+  font-size: clamp(30px, 3.45vw, 46px);
+  letter-spacing: -0.04em;
+  margin: 18px 0;
+  color: #132746;
+  font-weight: 600;
+}
+.offline-copy p {
+  font-size: clamp(15px, 1.5vw, 18px);
+  line-height: 1.8;
+  color: #4d607d;
+}
+.offline-explore {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 19px 22px;
+  border-radius: 20px;
+  border: 1px solid #fff;
+  background: #ffffff8c;
+  color: #162f59;
+  transition: background 0.2s;
+  max-width: 100%;
+}
+.offline-explore:hover {
+  background: #ffffffe8;
+  color: #165cbb;
+}
+.offline-explore :is(img, svg) {
+  flex: none;
+}
+.offline-explore b {
+  display: block;
+  font-size: 16px;
+}
+.offline-explore small {
+  display: block;
+  font-size: 13px;
+  color: #53647e;
+  margin-top: 5px;
+  line-height: 1.6;
+}
+.offline-explore svg {
+  margin-left: 10px;
+  color: #246cc6;
+}
+.offline-create {
+  background: #fffffff7;
+  box-shadow: 0 20px 70px #25478012;
+}
+.offline-create > header {
+  text-align: left;
+  margin-bottom: 25px;
+  line-height: 1.6;
+}
+.offline-create header strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+.offline-create > small {
+  display: block;
+  text-align: center;
+  margin-top: 18px;
+  line-height: 1.7;
+}
+.offline-create .stack {
+  gap: 16px;
+}
+.offline-create .btn.primary {
+  margin-top: 6px;
+  min-height: 48px;
+}
+.offline-password {
+  display: block;
+  position: relative;
+}
+.offline-password input {
+  width: 100%;
+  padding-right: 44px !important;
+}
+.offline-password button {
+  width: 42px;
+  position: absolute;
+  height: var(--ctrl);
+  bottom: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+}
+.offline-password input::placeholder {
+  font-size: 14px;
+}
+.offline-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 6px 18px;
+  padding: 10px;
+  font-size: 13px;
+  color: #145baa;
+  background: #e2effe;
+  border-radius: 12px;
+}
+.offline-switch:hover {
+  background: #dceaff;
+}
+.offline-path {
+  color: #25466b;
+  background: #f0f6ff;
+  padding: 14px;
+  overflow-wrap: anywhere;
+  border-radius: 12px;
+  user-select: all;
+}
+@media (max-width: 830px) {
+  .offline-start {
+    padding: 26px 16px;
+  }
+  .offline-container {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(460px, 100%);
+    gap: 18px;
+  }
+  .offline-intro {
+    gap: 21px;
+    align-items: center;
+  }
+  .offline-copy {
+    display: none;
+  }
+  .offline-explore {
+    width: 100%;
+    padding: 14px 18px;
+    gap: 12px;
+  }
+  .offline-explore svg {
+    margin-left: auto;
+  }
+  .offline-explore small {
+    font-size: 12px;
+  }
+  .offline-create {
+    padding: 26px clamp(18px, 6vw, 34px);
+  }
+  .offline-create > header {
+    margin-bottom: 20px;
+  }
+  .offline-create .stack {
+    gap: 15px;
+  }
+}
+@media (max-width: 380px) {
+  .offline-explore {
+    gap: 9px;
+    padding: 13px;
+  }
+  .offline-password input::placeholder {
+    font-size: 12px;
+  }
+}

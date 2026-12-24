@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
+import { TrialInvite } from './Accounts'
+import { offlineInfo, request } from './client'
 import { go } from './workspace'
 import type { Member, Setting } from '../domain/model.ts'
 import { useWorkspace } from './workspace'
@@ -94,6 +96,22 @@ export function Members() {
   const { w, commit, viewer } = useWorkspace()
   const trial = viewer.mode === 'trial'
   const [editor, setEditor] = useState<Member>()
+  const [invite, setInvite] = useState<Member>()
+  const [activated, setActivated] = useState<Set<string>>()
+  const refresh = useCallback(async () => {
+    if (!trial) return
+    try {
+      const res = await request<{ accounts: Array<{ id: string }> }>('accounts')
+      setActivated(new Set(res.accounts.map((a) => a.id)))
+    } catch {
+      setActivated(undefined)
+    }
+  }, [trial])
+  useEffect(() => {
+    void refresh()
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [refresh, w.members.length])
   const [q, setQ] = useState('')
   const [group, setGroup] = useState('')
   const members = w.members.filter((m) => m.name.includes(q.trim()) && (!group || m.group === group))
@@ -101,7 +119,13 @@ export function Members() {
   async function save() {
     if (!editor) return
     const id = await commit({ type: 'member.save', ...editor }, '成员资料已保存')
-    if (id) setEditor(undefined)
+    if (id) {
+      if (!editor.id) {
+        setQ('')
+        setGroup('')
+      }
+      setEditor(undefined)
+    }
   }
   return (
     <>
@@ -109,7 +133,9 @@ export function Members() {
         title="成员与权限"
         sub={
           trial
-            ? '维护企业分工与权限。新增成员后，请到账号管理生成一次性邀请。'
+            ? offlineInfo()
+              ? '邀请仅限本机使用。可在这台电脑的另一浏览器或隐私窗口打开邀请，体验不同角色。'
+              : '添加成员并选择角色，生成一次性邀请后，将链接单独发给本人。'
             : '维护项目负责人和用户组。角色仅作工作分工记录，本机版未启用账号授权。'
         }
         actions={
@@ -142,13 +168,29 @@ export function Members() {
               m.role,
               <Group value={m.group} />,
               w.projects.filter((p) => p.owner === m.name).length,
-              <button className="link" onClick={() => setEditor(m)}>
-                编辑
-              </button>,
+              <div className="row-actions">
+                {activated && !activated.has(m.id) && (
+                  <button className="link" onClick={() => setInvite(m)}>
+                    生成邀请
+                  </button>
+                )}
+                <button className="link" onClick={() => setEditor(m)}>
+                  编辑
+                </button>
+              </div>,
             ],
           }))}
         />
       </Panel>
+      {invite && (
+        <TrialInvite
+          member={invite}
+          close={() => {
+            setInvite(undefined)
+            void refresh()
+          }}
+        />
+      )}
       {editor && (
         <Modal
           title={editor.id ? '编辑成员' : '新增成员'}

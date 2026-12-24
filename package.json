@@ -1,6 +1,6 @@
 {
   "name": "linggou-agentworks",
-  "version": "0.2.0",
+  "version": "0.3.2",
   "private": true,
   "type": "module",
   "engines": {
@@ -26,6 +26,10 @@
     "check:recovery": "node tests/recovery.browser.mjs",
     "check:flows": "npm run check:pages && npm run check:operations && npm run check:trial",
     "check:browser": "npm run check:flows && npm run check:proxy && npm run check:recovery && npm run check:touch && npm run check:boundaries",
+    "build:offline": "tsc -b && node scripts/build-offline.mjs",
+    "package:offline": "node scripts/package-offline.mjs",
+    "check:offline": "node tests/offline.browser.mjs",
+    "check:offline-package": "node scripts/check-offline.mjs",
     "package:linux": "node scripts/package-linux.mjs",
     "check:linux": "node scripts/check-linux.mjs",
     "review": "node scripts/review.mjs",

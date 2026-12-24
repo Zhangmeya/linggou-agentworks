@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, us
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertCircle, CheckCircle2, RefreshCw, X } from 'lucide-react'
-import { request, RequestError, expireSession } from './client'
+import { request, RequestError, expireSession, newRequestId } from './client'
 import type { Command, Snapshot, Workspace, Attachment, Viewer } from '../domain/model.ts'
 
 type Toast = (text: string, error?: boolean) => void
@@ -179,7 +179,7 @@ export function WorkspaceProvider({ children, account }: { children: ReactNode; 
       setBusy(true)
       try {
         const key = JSON.stringify(command)
-        const requestId = uncertain.current?.key === key ? uncertain.current.requestId : crypto.randomUUID()
+        const requestId = uncertain.current?.key === key ? uncertain.current.requestId : newRequestId()
         const send = () => request<Snapshot>('command', { revision: snapshot.revision, command, requestId })
         uncertain.current = { key, requestId }
         const body = await send().catch(async (e) => {

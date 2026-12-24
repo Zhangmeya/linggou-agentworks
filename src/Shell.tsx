@@ -15,12 +15,14 @@ import {
   ShieldCheck,
   KeyRound,
   LogOut,
+  HardDriveDownload,
+  ArrowLeftRight,
 } from 'lucide-react'
-import { signOut } from './client'
+import { offlineInfo, request, signOut } from './client'
 import { PasswordForm } from './Accounts'
 import { stamp } from '../domain/helpers.ts'
 import { go, useRoute, useWorkspace } from './workspace'
-import { Empty } from './ui'
+import { Empty, Modal } from './ui'
 
 const groups = [
   {
@@ -81,12 +83,13 @@ const titles: Record<string, string> = {
   '/work': '我的任务',
 }
 export function Brand() {
+  const offline = offlineInfo()
   return (
     <a className="brand" href="#/" title="打开工作台">
       <img width="42" height="42" src="/brand.svg" alt="" />
       <span>
         <strong>AgentWorks</strong>
-        <small>灵构智能 · 企业交付空间</small>
+        <small>灵构智能 · {offline ? (offline.sample ? '体验样例' : '本机工作区') : '企业交付空间'}</small>
       </span>
     </a>
   )
@@ -97,6 +100,24 @@ export function Shell({ children }: { children: ReactNode }) {
   const staff = role === '企业管理员' || role === '项目负责人'
   const trial = viewer.mode === 'trial'
   const [password, setPassword] = useState(false)
+  const offline = offlineInfo()
+  const [saving, setSaving] = useState(false)
+  type Backup = { file: string; summary: { projects: number; tasks: number; files: number } }
+  const [snapshot, setSnapshot] = useState<Backup>()
+  async function saveBackup() {
+    if (saving) return
+    setSaving(true)
+    try {
+      const saved = await request<Backup>('offline/backup', {}, { timeout: 120000 })
+      setMenu('')
+      setMobile(false)
+      setSnapshot(saved)
+    } catch (e) {
+      toast((e as Error).message, true)
+    } finally {
+      setSaving(false)
+    }
+  }
   const nav =
     role === '零工'
       ? [
@@ -267,6 +288,12 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           ))}
         </nav>
+        {offline && !trial && (
+          <a className="offline-switch" href={offline.other}>
+            <ArrowLeftRight size={15} />
+            返回本机工作区
+          </a>
+        )}
         <button className="profile" onClick={() => toggle('user')} aria-expanded={menu === 'user'}>
           <span className="initial">{admin[0]}</span>
           <span>
@@ -392,7 +419,7 @@ export function Shell({ children }: { children: ReactNode }) {
         >
           <strong>{company}</strong>
           <small>
-            {admin} · {role} · {trial ? '企业内测' : '本机演示'}
+            {admin} · {role} · {offline ? (trial ? '本机工作区' : '体验样例') : trial ? '企业内测' : '本机演示'}
           </small>
           <hr />
           {staff && (
@@ -434,6 +461,21 @@ export function Shell({ children }: { children: ReactNode }) {
               )}
             </>
           )}
+          {offline && (
+            <>
+              <hr />
+              {trial && role === '企业管理员' && (
+                <button className="menu-action" disabled={saving} onClick={() => void saveBackup()}>
+                  <HardDriveDownload size={16} />
+                  {saving ? '正在备份…' : '备份工作区'}
+                </button>
+              )}
+              <a href={offline.other} className="menu-action">
+                <ArrowLeftRight size={16} />
+                {trial ? '进入体验样例' : '返回本机工作区'}
+              </a>
+            </>
+          )}
           {trial && (
             <>
               <button
@@ -453,6 +495,18 @@ export function Shell({ children }: { children: ReactNode }) {
             </>
           )}
         </section>
+      )}
+      {snapshot && (
+        <Modal title="工作区已备份" close={() => setSnapshot(undefined)} width={510}>
+          <p>
+            已保存 {snapshot.summary.projects} 个项目、{snapshot.summary.tasks} 项任务、{snapshot.summary.files}{' '}
+            个附件及账号数据。
+          </p>
+          <div className="offline-path" tabIndex={0}>
+            {snapshot.file}
+          </div>
+          <small>可通过离线包内的「数据管理」打开备份目录或恢复数据。备份含业务资料，请妥善保管。</small>
+        </Modal>
       )}
       {password && <PasswordForm close={() => setPassword(false)} />}
     </div>

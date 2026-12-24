@@ -96,10 +96,10 @@ export function resetPassword(db, username, hash) {
   revokeSessions(db, account.id)
   audit(db, { id: 'system', name: '服务器管理' }, 'reset', account.id)
 }
-export function createSecurity(db, trial, origin) {
+export function createSecurity(db, trial, origin, offline = false) {
   const org = db.prepare('SELECT company FROM installation').get().company
   const https = origin?.startsWith('https://')
-  const cookie = https ? '__Host-aw_trial' : 'aw_trial'
+  const cookie = https ? '__Host-aw_trial' : offline ? 'aw_offline' : origin ? 'aw_intranet' : 'aw_trial'
   const attempts = new Map()
   const byId = (id) => db.prepare('SELECT * FROM accounts WHERE id=?').get(id)
   const parseCookie = (req) => {

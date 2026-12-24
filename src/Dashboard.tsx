@@ -376,7 +376,21 @@ export function Dashboard() {
                 </div>
               )
             })}
-            {!list.length && <Empty>暂无需要关注的任务</Empty>}
+            {!list.length &&
+              (viewer.role === '企业管理员' && w.members.length === 1 && !w.tasks.length ? (
+                <Empty
+                  action={
+                    <Button size="sm" tone="blue" onClick={() => go('/members')}>
+                      <UsersRound size={16} />
+                      邀请同事
+                    </Button>
+                  }
+                >
+                  添加团队成员，一起发布任务与验收交付
+                </Empty>
+              ) : (
+                <Empty>暂无需要关注的任务</Empty>
+              ))}
           </div>
         </Panel>
         <Panel

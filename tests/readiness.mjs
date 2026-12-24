@@ -2,15 +2,19 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { tmp, owner, output, manage, service } from './runtime-utils.mjs'
+import { cli, offlineService } from './offline-utils.mjs'
+const offline = process.env.AW_TEST_OFFLINE === '1'
 const account = owner()
 const root = tmp('readiness-')
-await manage(
-  output,
-  root,
-  ['init', '--name', account.name, '--company', account.company, '--samples'],
-  account.password,
-)
-let instance = await service(output, root, 'trial')
+if (!offline)
+  await manage(
+    output,
+    root,
+    ['init', '--name', account.name, '--company', account.company, '--samples'],
+    account.password,
+  )
+const launch = () => (offline ? offlineService(root, { viaLauncher: false }) : service(output, root, 'trial'))
+let instance = await launch()
 try {
   const sessions = []
   const call = async (route, session, body, expected = 200) => {
@@ -34,6 +38,10 @@ try {
       sessions.push({ 'x-aw-csrf': item.csrf, cookie: response.headers.get('set-cookie').split(';')[0] })
     }
     return { status: response.status, item }
+  }
+  if (offline) {
+    const { item } = await call('session', {})
+    await call('offline/setup', { 'x-aw-csrf': item.csrf }, account)
   }
   const count = 10,
     rounds = 24
@@ -95,7 +103,12 @@ try {
   console.log('50 MiB 原始附件上传与跨会话下载逐字节相同')
   // Only terminate the temporary trial process created by this test.
   await instance.stop(true)
-  instance = await service(output, root, 'trial')
+  instance = await launch()
+  if (offline) {
+    await call('workspace', sessions[0], undefined, 401)
+    await call('login', {}, account)
+    sessions[3] = sessions[4] = sessions.at(-1)
+  }
   const repeated = requests[writes.findIndex((r) => r.status === 200)]
   const replay = (await call('command', sessions[3], repeated)).item
   assert.equal(replay.id, ok[0].item.id)
@@ -106,7 +119,8 @@ try {
   assert.ok(recovered.item.equals(file))
   console.log('测试服务异常退出后重启，原操作重试仍只入账一次，50 MiB 附件再次逐字节一致')
   await instance.stop()
-  await manage(output, root, ['verify'])
+  if (offline) await cli(root, ['verify'])
+  else await manage(output, root, ['verify'])
   console.log('服务关闭后数据库及附件校验通过')
   const report = {
     restart: true,
@@ -121,7 +135,10 @@ try {
     conflicts: conflict.length,
     bytes: size,
   }
-  writeFileSync(resolve('test-results', 'readiness.json'), JSON.stringify(report, null, 2))
+  writeFileSync(
+    resolve('test-results', offline ? 'offline-readiness.json' : 'readiness.json'),
+    JSON.stringify(report, null, 2),
+  )
 } finally {
   await instance.stop()
 }
